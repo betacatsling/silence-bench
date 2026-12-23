@@ -3,13 +3,14 @@ import SwiftUI
 @main
 struct FolioApp: App {
   @StateObject private var store = Store()
+  @StateObject private var updates = UpdateController()
   @AppStorage("appearance") var appearance = "system"
   var scheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
   var body: some Scene {
     Window("词页", id: "main") {
-      Browser().environmentObject(store)
+      Browser().environmentObject(store).environmentObject(updates)
         .frame(minWidth: 920, minHeight: 590)
-        .onAppear { NSApp.servicesProvider = store }
+        .onAppear { NSApp.servicesProvider = store; updates.start(store) }
         .environment(\.locale, store.uiLocale).preferredColorScheme(scheme)
         .background(WindowAppearance())
         .toolbarBackground(.hidden, for: .windowToolbar)
@@ -19,6 +20,10 @@ struct FolioApp: App {
     .windowStyle(.hiddenTitleBar)
     .commands {
       SidebarCommands()
+      CommandGroup(after: .appInfo) {
+        Button(updates.phase.title, action: updates.perform)
+          .disabled(updates.phase.busy || (updates.phase.actionable && !store.canRestart))
+      }
       CommandGroup(replacing: .newItem) {
         Button(L("新建单词", "New Word")) { store.new() }.keyboardShortcut("n")
         Button(L("导入独立词典…", "Import Dictionary…")) { store.addDictionary() }.disabled(
@@ -290,7 +295,8 @@ struct Browser: View {
               systemImage: "character.book.closed")
           }.disabled(s.indexing)
           SettingsLink { Label(L("设置", "Settings"), systemImage: "gearshape") }
-        }.buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(18)
+          UpdateButton().padding(.top, -6)
+        }.buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(18).padding(.bottom, -8)
       }
   }
   var list: some View {

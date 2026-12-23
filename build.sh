@@ -18,6 +18,20 @@ contents="$stage/词页.app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 cp "$bin/Folio" "$contents/MacOS/"
 if [[ "$cfg" == release ]]; then strip -S "$contents/MacOS/Folio"; fi
+# Keep the upstream signature on Sparkle and remove build-machine search paths.
+mkdir -p "$contents/Frameworks"
+artifacts=(.build/artifacts/*/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework)
+ditto --norsrc "$artifacts[1]" "$contents/Frameworks/Sparkle.framework"
+cp "$artifacts[1]/../../../LICENSE" "$contents/Resources/Sparkle-LICENSE.txt"
+exe="$contents/MacOS/Folio"
+rpaths=()
+while IFS= read -r rpath; do
+  case "$rpath" in
+    /usr/lib/swift|@executable_path/../Frameworks) ;;
+    *) rpaths+=(-delete_rpath "$rpath");;
+  esac
+done < <(otool -l "$exe" | awk '/cmd LC_RPATH/{getline; getline; sub(/^ *path /,""); sub(/ \(offset .*/,""); print}')
+install_name_tool "${rpaths[@]}" -add_rpath @executable_path/../Frameworks "$exe"
 cp Info.plist "$contents/"
 if [[ -n "${FOLIO_BUNDLE_ID:-}" ]]; then
   plutil -replace CFBundleIdentifier -string "$FOLIO_BUNDLE_ID" "$contents/Info.plist"

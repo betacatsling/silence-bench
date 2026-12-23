@@ -62,16 +62,12 @@ private actor SpeechEngine {
     return try? generate(text, code: code, speed: speed)
   }
   private func generate(_ text: String, code: String, speed: Double) throws -> Data? {
-    guard text.utf8.count <= 4096, let base = Bundle.main.resourceURL,
-      let exe = Bundle.main.executableURL
-    else { return nil }
-    let helper = exe.deletingLastPathComponent().appending(path: "Pronounce")
-    guard FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
+    guard text.utf8.count <= 4096, let pack = VoicePack.current else { return nil }
     let proc = Process()
     let input = Pipe()
     let output = Pipe()
-    proc.executableURL = helper
-    proc.currentDirectoryURL = base.appending(path: "Voices")
+    proc.executableURL = pack.helper
+    proc.currentDirectoryURL = pack.voices
     proc.arguments = [code, String(speed)]
     proc.standardInput = input
     proc.standardOutput = output

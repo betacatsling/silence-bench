@@ -18,6 +18,14 @@ A native macOS vocabulary app built with SwiftUI. Import your own reading notes,
 
 ![学习界面，单词和原句居中，顶部显示本轮进度](docs/images/review.png)
 
+## 应用内更新
+
+从 1.7.0 起，词页默认每 4 小时向 GitHub Releases 检查稳定版。检查只读取版本清单，不上传词书、学习记录或系统配置。离线时可以照常背词。
+
+- 点击左下角的「检查更新」可立即检查。侧栏折叠时，也可以从「词页」菜单检查。
+- 发现新版时，按钮会变为「更新至 …」。点击后下载，验证签名，通过后安装并重新打开词页。学习或导入尚未结束时会暂缓重启。
+- 1.6.0 没有内置更新器，需手动安装一次新版。请将应用放在可写的「应用程序」文件夹再更新。可选离线语音会在更新前保留到本机数据目录。
+
 ## 窗口与设置
 
 按 ⌘, 切换中英文界面、外观、每轮词数、进度显示和例句显示。切换界面语言不会改写词书和词典原文。
@@ -72,7 +80,7 @@ A native macOS vocabulary app built with SwiftUI. Import your own reading notes,
 
 ## 构建与测试
 
-使用 Xcode 26 或更高版本的 macOS SDK 和 Swift 6。标准构建所需的词典数据和 Swift 依赖随仓库提供。
+使用 Xcode 26 或更高版本的 macOS SDK 和 Swift 6。词典数据和 FSRS 随仓库提供。SwiftPM 首次构建会下载并校验 Sparkle。
 
 ```sh
 git clone https://github.com/betacatsling/Folio.git
@@ -89,7 +97,11 @@ Apple Silicon 可选用本地合成语音 Amy（美式）和 Cori（英式）。
 ./Tools/check-voices.sh
 ```
 
+发布流程参见[签名和发布更新](docs/Releases.md)。
+
 ## 第三方组件
+
+- [Sparkle](https://sparkle-project.org/documentation/) 负责更新检查、签名验证和重启安装。[许可](https://github.com/sparkle-project/Sparkle/blob/2.11.1/LICENSE)
 
 - [swift-fsrs](https://github.com/open-spaced-repetition/swift-fsrs/tree/74cb02977ba94dd505aa2a13149238b5f5d48a1b) 提供 FSRS-6 排期。[许可](Resources/FSRS-LICENSE.txt)
 - [ECDICT](https://github.com/skywind3000/ECDICT) 提供离线补全和七本内置选词集。选词依据词频和标签，仅供练习。运行 `python3 Tools/dictionary.py ecdict.csv` 可重建。[许可](Resources/ECDICT-LICENSE.txt)

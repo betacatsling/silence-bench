@@ -6,7 +6,7 @@ func L(_ chinese: String, _ english: String) -> String {
 
 struct Preferences: View {
   private let neuralVoices =
-    Bundle.main.url(forResource: "model", withExtension: "onnx", subdirectory: "Voices/US") != nil
+    VoicePack.current != nil
   @EnvironmentObject var s: Store
   @AppStorage("batch") var batch = 20
   @AppStorage("appearance") var appearance = "system"

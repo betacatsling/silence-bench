@@ -12,6 +12,7 @@
 | [Study](../Sources/Folio/Study) | 学习过程、翻面和评分交互。 |
 | [Dictionary](../Sources/Folio/Dictionary) | 词典查询、MDict 导入、资源读取与词条显示。 |
 | [Speech](../Sources/Folio/Speech) | 美式与英式朗读、可选模型及系统语音回退。 |
+| [Updates](../Sources/Folio/Updates) | Sparkle 的交互回调、下载进度和重启时机。 |
 
 ## 状态与数据
 
