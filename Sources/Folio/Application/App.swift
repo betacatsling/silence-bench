@@ -110,6 +110,7 @@ struct BookmarkControl: View {
 
 struct Browser: View {
   @LocalState private var columns: NavigationSplitViewVisibility = .automatic
+  @LocalState private var collapsedBook: String?
   @EnvironmentObject var s: Store
 
   var body: some View {
@@ -127,6 +128,7 @@ struct Browser: View {
       }
     }
     .navigationTitle(appDisplayName)
+    .onChange(of: s.scope?.book) { collapsedBook = nil }
     .sheet(item: $s.panel) { p in
       Group {
         switch p {
@@ -300,10 +302,62 @@ struct Browser: View {
     .ignoresSafeArea(.container, edges: .top)
   }
 
+  // A hidden chapter remains the current scope. Only project it onto the
+  // parent for List's selection so folding never resets a search or passage.
+  private var sidebarSelection: Scope? {
+    if let collapsedBook, s.scope?.book == collapsedBook { return .book(collapsedBook) }
+    return s.scope
+  }
+
+  @ViewBuilder private func bookRow(_ book: String) -> some View {
+    let scope = Scope.book(book)
+    if s.groups[book]?.isEmpty == false {
+      let expanded = s.scope?.book == book && collapsedBook != book
+      let action = expanded ? L("收起分组", "Collapse chapters") : L("展开分组", "Expand chapters")
+      let label = Label {
+        Text(book).lineLimit(1)
+      } icon: {
+        Image(systemName: "book.closed.fill").foregroundStyle(.teal)
+      }
+      let toggle = {
+        if s.scope?.book != book {
+          s.selectLibraryScope(scope)
+        } else {
+          collapsedBook = expanded ? book : nil
+        }
+      }
+      let disclosure = HStack(spacing: 5) {
+        Text(s.count(scope), format: .number).font(.caption).monospacedDigit()
+        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+          .font(.system(size: 10, weight: .semibold)).frame(width: 12, height: 22)
+      }.foregroundStyle(.secondary).contentShape(Rectangle())
+      HStack(spacing: 4) {
+        if sidebarSelection == scope {
+          Button(action: toggle) {
+            HStack(spacing: 4) {
+              label
+              Spacer(minLength: 0)
+              disclosure
+            }.contentShape(Rectangle())
+          }.buttonStyle(.plain).accessibilityLabel(book + " · " + action)
+        } else {
+          label
+          Spacer(minLength: 0)
+          Button(action: toggle) { disclosure }.buttonStyle(.plain).accessibilityLabel(action)
+        }
+      }.tag(scope).help(book + " · " + action)
+    } else {
+      row(scope, "book.closed.fill", .teal)
+    }
+  }
+
   private var sources: some View {
     List(
       selection: Binding<Scope?>(
-        get: { s.scope }, set: { if let target = $0 { s.selectLibraryScope(target) } })
+        get: { sidebarSelection },
+        set: {
+          if let target = $0, target != sidebarSelection { s.selectLibraryScope(target) }
+        })
     ) {
       Section(L("学习", "Study")) {
         row(.all, "square.stack.3d.up.fill", .blue)
@@ -313,7 +367,7 @@ struct Browser: View {
       }
       Section(L("我的词书", "My Books")) {
         ForEach(s.books, id: \.self) { b in
-          row(.book(b), "book.closed.fill", .teal)
+          bookRow(b)
             .contextMenu {
               Button(L("阅读文章", "Read articles")) { s.showReader(b) }
               Button(L("导入文章…", "Import articles…")) { s.chooseArticles(b) }
@@ -322,7 +376,7 @@ struct Browser: View {
               Divider()
               Button(L("移除词书…", "Remove Book…"), role: .destructive) { s.removingBook = b }
             }
-          if let gs = s.groups[b], s.scope?.book == b {
+          if let gs = s.groups[b], s.scope?.book == b, collapsedBook != b {
             ForEach(gs, id: \.self) { g in
               HStack(spacing: 8) {
                 Image(systemName: "text.alignleft").font(.caption).foregroundStyle(.secondary)
