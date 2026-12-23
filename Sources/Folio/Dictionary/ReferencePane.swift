@@ -10,12 +10,18 @@ struct ReferencePane: View {
   @LocalState var actual = ""
   @LocalState var preferred = ""
   @LocalState var alternate = false
+  @LocalState private var hoveringSource = false
   var source: String { preferred.isEmpty ? s.dictionary : preferred }
   var target: String { term.isEmpty ? word : term }
+  private var sourceTitle: String {
+    if source.hasPrefix("柯林斯COBUILD") { return L("柯林斯双解", "Collins") }
+    return source == Reference.system ? L("系统词典", "System Dictionary") : source
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 15) {
       HStack {
         Label(L("词典释义", "Dictionary"), systemImage: "character.book.closed").font(.headline)
+          .fixedSize(horizontal: true, vertical: false)
         Spacer()
         Menu {
           ForEach(s.dictionaries, id: \.self) { name in
@@ -44,12 +50,28 @@ struct ReferencePane: View {
           Button(L("导入独立词典…", "Import Dictionary…")) { s.addDictionary() }
           Button(L("打开 macOS 词典", "Open macOS Dictionary")) { openDictionary() }
         } label: {
-          Text(
-            source.hasPrefix("柯林斯COBUILD")
-              ? L("柯林斯双解", "Collins")
-              : source == Reference.system ? L("系统词典", "System Dictionary") : source
-          ).lineLimit(1)
-        }.fixedSize().help(source)
+          HStack(spacing: 5) {
+            Text(sourceTitle).font(.system(size: 13, weight: .medium))
+              .lineLimit(1).truncationMode(.middle)
+            Image(systemName: "chevron.down")
+              .font(.system(size: 9, weight: .semibold))
+          }
+          .foregroundStyle(hoveringSource ? accent : Color.secondary)
+          .padding(.horizontal, 7).frame(height: 26)
+          .background(
+            accent.opacity(hoveringSource ? 0.08 : 0),
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+          )
+          .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .padding(.trailing, -7)
+        .onHover { hoveringSource = $0 }
+        .animation(.easeOut(duration: 0.12), value: hoveringSource)
+        .accessibilityLabel(L("切换词典", "Switch dictionary"))
+        .accessibilityValue(sourceTitle)
+        .accessibilityIdentifier("folio.dictionary")
+        .help(L("切换词典 · ", "Switch dictionary · ") + source)
       }
       if !term.isEmpty && term.normal != word.normal {
         Button {
