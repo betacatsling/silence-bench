@@ -1,4 +1,4 @@
-# silence bench 空椅默录 的代码结构
+# 空椅默录的代码结构
 
 主程序使用 Swift 6。SwiftPM 单独编译第三方 FSRS 模块，保留其 Swift 5 语言模式。
 
@@ -9,7 +9,7 @@
 | [Storage](../Sources/Folio/Storage) | SQLite 建库、旧数据迁移、事务和单条更新。 |
 | [Import](../Sources/Folio/Import) | 文件解析、字段映射、预览、内置词书和原文链接。 |
 | [Library](../Sources/Folio/Library) | 资料库分栏、单词详情和单词本。 |
-| [Study](../Sources/Folio/Study) | 学习过程、翻面和评分交互。 |
+| [Study](../Sources/Folio/Study) | 学习过程、翻面和评分交互。单词本练习按筛选结果分批，错词留在本轮内，不写入词书复习记录。 |
 | [Dictionary](../Sources/Folio/Dictionary) | 词典查询、MDict 导入、资源读取与词条显示。 |
 | [Speech](../Sources/Folio/Speech) | 美式与英式朗读、可选模型及系统语音回退。 |
 | [Updates](../Sources/Folio/Updates) | Sparkle 的交互回调、下载进度和重启时机。 |

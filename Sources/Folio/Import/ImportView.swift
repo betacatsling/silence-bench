@@ -27,7 +27,7 @@ struct ImportView: View {
       var lib = s.library
       if let backup = data.backup {
         if !lib.entries.isEmpty || lib.notebook?.isEmpty == false {
-          try lib.save(to: Library.folder.appending(path: "BeforeRestore-\(UUID()).json"))
+          try lib.save(to: s.folder.appending(path: "BeforeRestore-\(UUID()).json"))
         }
         lib = backup
       } else {

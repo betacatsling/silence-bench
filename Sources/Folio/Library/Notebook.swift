@@ -76,8 +76,8 @@ struct NotebookDetail: View {
         L("单词本", "Notebook"), systemImage: "star",
         description: Text(
           L(
-            "点击词典中单词下方的星星，就能把它收在这里。个人星级不影响复习。",
-            "Select a star below a dictionary headword to save it here. Ratings do not affect reviews."
+            "在词典里点亮单词下方的星星，就能在这里练习。练习不改变词书的复习时间。",
+            "Rate a dictionary word to practise it here without changing its review schedule."
           )))
     } else {
       ContentUnavailableView(

@@ -26,17 +26,23 @@ struct Session: View {
     default: s.performWordAction(action)
     }
   }
-  func next() {
-    shown = false
-    s.position += 1
-    message = ""
-  }
   func rate(_ grade: Rating) {
-    guard shown, let e = s.current else { return }
+    guard shown else { return }
     do {
-      try s.put(StudyPlan.review(e, grade: grade, at: Date()))
-      next()
+      try s.answer(grade)
+      shown = false
+      message = ""
     } catch { message = error.localizedDescription }
+  }
+
+  private func answerDescription(_ action: ShortcutAction, entry: Entry) -> String {
+    if s.practice != nil {
+      return action == .known
+        ? L("记得，继续练习", "Got it. Continue practising.")
+        : L("忘了，本轮结束后可重练", "Missed. Try again at the end of this round.")
+    }
+    let time = interval(entry, action == .known ? .good : .again)
+    return L("\(action.title)，\(time)后复习", "\(action.title), review in \(time)")
   }
   func interval(_ entry: Entry, _ grade: Rating) -> String {
     let now = Date()
@@ -53,18 +59,21 @@ struct Session: View {
         ZStack {
           if showProgress {
             HStack(spacing: 9) {
-              Text(e.card == nil ? L("新词", "New") : L("复习", "Review"))
+              Text(
+                s.practice != nil
+                  ? L("单词本练习", "Notebook practice")
+                  : e.card == nil ? L("新词", "New") : L("复习", "Review"))
               Capsule().fill(Color.primary.opacity(0.10))
                 .frame(width: 116, height: 4)
                 .overlay(alignment: .leading) {
                   Capsule().fill(accent)
                     .frame(
-                      width: 116 * CGFloat(s.position + 1) / CGFloat(max(1, s.queue.count)),
+                      width: 116 * CGFloat(s.position + 1) / CGFloat(max(1, s.sessionCount)),
                       height: 4
                     )
                     .animation(.easeOut(duration: 0.2), value: s.position)
                 }.accessibilityHidden(true)
-              Text("\(s.position+1) / \(s.queue.count)").monospacedDigit()
+              Text("\(s.position+1) / \(s.sessionCount)").monospacedDigit()
             }.font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
           }
           HStack(spacing: 8) {
@@ -85,7 +94,7 @@ struct Session: View {
                   .foregroundStyle(.secondary).frame(width: 30, height: 32)
               }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                 .help(s.studyTitle).accessibilityLabel(L("切换词书", "Switch Book"))
-              BookmarkControl(entry: e)
+              if s.practice == nil { BookmarkControl(entry: e) }
             }.padding(.horizontal, 5).padding(.vertical, 1).controlSurface()
           }.padding(.leading, 92).padding(.trailing, 20)
         }.frame(height: 58)
@@ -94,6 +103,8 @@ struct Session: View {
         }.id(e.id).frame(maxWidth: .infinity, maxHeight: .infinity)
         if !message.isEmpty { Text(message).foregroundStyle(.red) }
         actions(e).padding(.horizontal, 24).padding(.vertical, 25)
+      } else if let round = s.practice {
+        practiceSummary(round)
       } else {
         endView
       }
@@ -139,16 +150,22 @@ struct Session: View {
       }
     }
   }
-  func back(_ e: Entry) -> some View {
-    HStack(alignment: .top, spacing: 0) {
+  @ViewBuilder func back(_ e: Entry) -> some View {
+    if s.practice != nil && e.book.isEmpty {
       ScrollView {
-        Page(e: e, studying: true).padding(.horizontal, 34).padding(.vertical, 12)
+        ReferencePane(word: e.word).padding(28).frame(maxWidth: 720)
       }.frame(maxWidth: .infinity)
-      Divider()
-      ScrollView {
-        ReferencePane(word: e.word).padding(.horizontal, 28).padding(.vertical, 16)
-      }.frame(maxWidth: .infinity)
-    }.frame(maxWidth: 1360)
+    } else {
+      HStack(alignment: .top, spacing: 0) {
+        ScrollView {
+          Page(e: e, studying: true).padding(.horizontal, 34).padding(.vertical, 12)
+        }.frame(maxWidth: .infinity)
+        Divider()
+        ScrollView {
+          ReferencePane(word: e.word).padding(.horizontal, 28).padding(.vertical, 16)
+        }.frame(maxWidth: .infinity)
+      }.frame(maxWidth: 1360)
+    }
   }
   private func shortcutLabel(_ action: ShortcutAction) -> some View {
     HStack(spacing: 9) {
@@ -174,8 +191,7 @@ struct Session: View {
     } else {
       HStack(spacing: 12) {
         ForEach([ShortcutAction.missed, .known], id: \.self) { action in
-          let time = interval(e, action == .known ? .good : .again)
-          let description = L("\(action.title)，\(time)后复习", "\(action.title), review in \(time)")
+          let description = answerDescription(action, entry: e)
           Button(action.title) { perform(action) }
             .buttonStyle(RecallButtonStyle(remembered: action == .known))
             .help(description)
@@ -184,14 +200,38 @@ struct Session: View {
       }
     }
   }
+  private func practiceSummary(_ round: NotebookPractice) -> some View {
+    let missed = round.missed.count
+    let known = round.cards.count - missed
+    return VStack(spacing: 16) {
+      Image(systemName: "checkmark.circle").font(.system(size: 48)).foregroundStyle(accent)
+      Text(L("本轮练习完成", "Practice complete")).font(.largeTitle.bold())
+      Text(L("记得 \(known) 个 · 忘了 \(missed) 个", "Remembered \(known) · Missed \(missed)"))
+      Text(L("本次练习不改变个人星级和复习时间。", "Practice leaves ratings and review dates unchanged."))
+        .foregroundStyle(.secondary)
+      HStack {
+        Button(L("返回单词本", "Back to Notebook")) { s.browse() }
+        if missed > 0 {
+          Button(L("重练忘记的词", "Retry missed words")) { s.continuePractice(repeatMisses: true) }
+        }
+        if round.remainingCount > 0 {
+          Button(L("继续学习 · \(round.remainingCount)", "Continue · \(round.remainingCount)")) {
+            s.continuePractice(repeatMisses: false)
+          }.keyboardShortcut(.defaultAction)
+        }
+      }.controlSize(.large)
+    }
+  }
+
   var endView: some View {
     VStack(spacing: 18) {
       Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(accent)
       Text(
-        s.queue.isEmpty ? L("这组词暂时没有学习任务", "You're all caught up") : L("本轮完成", "Session complete")
+        s.sessionCount == 0
+          ? L("这组词暂时没有学习任务", "You're all caught up") : L("本轮完成", "Session complete")
       ).font(.largeTitle.bold())
-      if !s.queue.isEmpty {
-        Text(L("已更新 \(s.queue.count) 个单词的复习时间", "Scheduled \(s.queue.count) reviews"))
+      if s.sessionCount > 0 {
+        Text(L("已更新 \(s.sessionCount) 个单词的复习时间", "Scheduled \(s.sessionCount) reviews"))
           .foregroundStyle(.secondary)
       }
       let pending = s.visible.filter { $0.card == nil || $0.due(s.now) }.count

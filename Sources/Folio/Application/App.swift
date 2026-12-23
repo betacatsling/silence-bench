@@ -1,8 +1,6 @@
 import SwiftUI
 
-let appDisplayName =
-  Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-  ?? "silence bench 空椅默录"
+var appDisplayName: String { L("空椅默录", "Silence Bench") }
 
 @main
 struct FolioApp: App {
@@ -14,7 +12,10 @@ struct FolioApp: App {
     Window(appDisplayName, id: "main") {
       Browser().environmentObject(store).environmentObject(updates)
         .frame(minWidth: 920, minHeight: 590)
-        .onAppear { NSApp.servicesProvider = store; updates.start(store) }
+        .onAppear {
+          NSApp.servicesProvider = store
+          updates.start(store)
+        }
         .environment(\.locale, store.uiLocale).preferredColorScheme(scheme)
         .background(WindowAppearance())
         .toolbarBackground(.hidden, for: .windowToolbar)
@@ -50,19 +51,19 @@ struct FolioApp: App {
         Button(ShortcutAction.library.title) { store.browse() }
           .keyboardShortcut(store.shortcuts[.library])
         Button(ShortcutAction.start.title) { store.start() }
-          .keyboardShortcut(store.shortcuts[.start]).disabled(store.scope == .notebook)
+          .keyboardShortcut(store.shortcuts[.start]).disabled(!store.canStart)
         Divider()
         Group {
           ForEach(ShortcutAction.word, id: \.self) { action in
             Button(action.title) { store.performWordAction(action) }
               .keyboardShortcut(store.shortcuts.menuKey(action))
-              .disabled(action == .readExample && store.current?["example"].isEmpty == true)
+              .disabled(!store.canPerformWordAction(action))
           }
           Button(L("删除单词…", "Delete Word…")) { store.removing = store.current }.keyboardShortcut(
             .delete
           ).disabled(
-            store.studying)
-        }.disabled(store.current == nil || store.panel != nil)
+            store.studying || store.current == nil)
+        }.disabled(store.selectedWord == nil || store.panel != nil)
       }
     }
     Settings {
@@ -123,7 +124,10 @@ struct Browser: View {
         }
       }.environmentObject(s)
     }
-    .alert(appDisplayName, isPresented: Binding(get: { s.error != nil }, set: { if !$0 { s.error = nil } })) {
+    .alert(
+      appDisplayName,
+      isPresented: Binding(get: { s.error != nil }, set: { if !$0 { s.error = nil } })
+    ) {
       Button(L("好", "OK"), role: .cancel) {}
     } message: {
       Text(s.error ?? "")
@@ -217,8 +221,10 @@ struct Browser: View {
             }
           } else {
             ContentUnavailableView(
-              s.scope == .due ? L("暂时没有到期词", "No reviews due") : L("没有匹配的单词", "No matching words"),
-              systemImage: s.scope == .due ? "checkmark.circle" : "text.magnifyingglass")
+              s.scope == .due && s.query.clean.isEmpty
+                ? L("暂时没有到期词", "No reviews due") : L("没有匹配的单词", "No matching words"),
+              systemImage: s.scope == .due && s.query.clean.isEmpty
+                ? "checkmark.circle" : "text.magnifyingglass")
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -236,6 +242,31 @@ struct Browser: View {
     .badge(s.count(scope)).tag(scope).help(scope.title)
   }
   var sidebar: some View {
+    VStack(spacing: 0) {
+      Button {
+        s.start()
+      } label: {
+        Label(L("开始学习", "Start Studying"), systemImage: "play.fill")
+          .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
+      }
+      .buttonStyle(PrimaryActionStyle())
+      .disabled(!s.canStart)
+      .help(
+        s.scope == .notebook && s.marked.isEmpty
+          ? L("给单词评星或调整筛选条件后即可练习", "Rate a word or change your filters to practise.")
+          : s.shortcuts.help(.start)
+      )
+      .padding(.horizontal, 14).padding(.top, 52).padding(.bottom, 10)
+
+      // A macOS sidebar list can draw through safe-area insets. Only this middle region scrolls.
+      sources.frame(maxHeight: .infinity).clipped()
+      Divider().padding(.horizontal, 14)
+      sidebarTools
+    }
+    .ignoresSafeArea(.container, edges: .top)
+  }
+
+  private var sources: some View {
     List(selection: $s.scope) {
       Section(L("学习", "Study")) {
         row(.all, "square.stack.3d.up.fill", .blue)
@@ -261,48 +292,36 @@ struct Browser: View {
         }
       }
     }.listStyle(.sidebar)
-      .safeAreaInset(edge: .top) {
-        Color.clear.frame(height: 34)
-
-        if s.scope != .notebook {
-          Button {
-            s.start()
-          } label: {
-            Label(L("开始学习", "Start Studying"), systemImage: "play.fill").frame(
-              maxWidth: .infinity, minHeight: 36
-            ).font(
-              .headline)
-          }.buttonStyle(PrimaryActionStyle())
-            .help(s.shortcuts.help(.start))
-            .disabled(s.visible.isEmpty).padding(.horizontal, 14).padding(.vertical, 10)
-        }
-      }
-      .safeAreaInset(edge: .bottom) {
-        VStack(alignment: .leading, spacing: 12) {
-
-          Button {
-            s.panel = .catalog
-          } label: {
-            Label(L("内置词书", "Built-in Books"), systemImage: "books.vertical")
-          }.help(s.shortcuts.help(.catalog))
-          Button {
-            s.choose()
-          } label: {
-            Label(
-              s.importingBook ? L("正在读取…", "Reading…") : L("导入词书…", "Import Book…"),
-              systemImage: "square.and.arrow.down")
-          }.help(s.shortcuts.help(.importBook))
-          Button {
-            s.addDictionary()
-          } label: {
-            Label(
-              s.indexing ? L("正在导入…", "Importing…") : L("导入词典…", "Import Dictionary…"),
-              systemImage: "character.book.closed")
-          }.disabled(s.indexing)
-          SidebarSettings()
-        }.buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(18)
-      }
   }
+
+  private var sidebarTools: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Button {
+        s.panel = .catalog
+      } label: {
+        Label(L("内置词书", "Built-in Books"), systemImage: "books.vertical")
+      }.help(s.shortcuts.help(.catalog))
+      Button {
+        s.choose()
+      } label: {
+        Label(
+          s.importingBook ? L("正在读取…", "Reading…") : L("导入词书…", "Import Book…"),
+          systemImage: "square.and.arrow.down")
+      }.help(s.shortcuts.help(.importBook)).disabled(s.importingBook)
+      Button {
+        s.addDictionary()
+      } label: {
+        Label(
+          s.indexing ? L("正在导入…", "Importing…") : L("导入词典…", "Import Dictionary…"),
+          systemImage: "character.book.closed")
+      }.disabled(s.indexing)
+      SidebarSettings()
+    }.buttonStyle(.plain)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 18).padding(.vertical, 14)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
   var list: some View {
     VStack(spacing: 0) {
       ScrollViewReader { proxy in

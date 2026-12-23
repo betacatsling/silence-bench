@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>silence bench 空椅默录</string>
-<key>CFBundleDisplayName</key><string>silence bench 空椅默录</string>
+<key>CFBundleName</key><string>Silence Bench</string>
+<key>CFBundleDisplayName</key><string>Silence Bench</string>
 <key>CFBundleIdentifier</key><string>io.github.betacatsling.Folio</string>
 <key>CFBundleVersion</key><string>14</string>
 <key>CFBundleShortVersionString</key><string>1.9.0</string>
@@ -19,13 +19,13 @@
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Folio.icns</string>
 <key>CFBundleExecutable</key><string>Folio</string>
-<key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSServices</key><array><dict>
-<key>NSMenuItem</key><dict><key>default</key><string>添加到 silence bench 空椅默录</string></dict>
+<key>NSMenuItem</key><dict><key>default</key><string>Add to Silence Bench</string></dict>
 <key>NSMessage</key><string>collect</string>
-<key>NSPortName</key><string>silence bench 空椅默录</string>
+<key>NSPortName</key><string>Silence Bench</string>
 <key>NSSendTypes</key><array><string>public.utf8-plain-text</string><string>NSStringPboardType</string></array>
 </dict></array>
 </dict></plist>

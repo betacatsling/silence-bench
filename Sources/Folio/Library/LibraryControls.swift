@@ -76,12 +76,12 @@ struct DetailControls: View {
       IconAction(symbol: "square.and.pencil", title: s.shortcuts.help(.newWord)) { s.new() }
         .controlSurface()
       Spacer()
-      if let e = s.current {
+      if s.selectedWord != nil {
         HStack(spacing: 2) {
           IconAction(symbol: "speaker.wave.2", title: s.shortcuts.help(.readWord)) {
             s.performWordAction(.readWord)
           }
-          if !e["example"].isEmpty {
+          if s.canPerformWordAction(.readExample) {
             IconAction(symbol: "text.bubble", title: s.shortcuts.help(.readExample)) {
               s.performWordAction(.readExample)
             }

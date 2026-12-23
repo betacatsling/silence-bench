@@ -186,15 +186,25 @@ struct Shortcuts {
 }
 
 extension Store {
-  func performWordAction(_ action: ShortcutAction) {
-    guard let e = current, panel == nil else { return }
+  func canPerformWordAction(_ action: ShortcutAction) -> Bool {
+    guard panel == nil, selectedWord != nil else { return false }
     switch action {
-    case .readWord: speak(e.word)
-    case .readExample: speak(e["example"])
-    case .bookmark: star(e)
+    case .readWord, .copyWord: return true
+    case .readExample: return current?["example"].isEmpty == false
+    case .bookmark: return practice == nil && current != nil
+    default: return false
+    }
+  }
+
+  func performWordAction(_ action: ShortcutAction) {
+    guard canPerformWordAction(action), let word = selectedWord else { return }
+    switch action {
+    case .readWord: speak(word)
+    case .readExample: if let current { speak(current["example"]) }
+    case .bookmark: if let current { star(current) }
     case .copyWord:
       NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(e.word, forType: .string)
+      NSPasteboard.general.setString(word, forType: .string)
     default: break
     }
   }

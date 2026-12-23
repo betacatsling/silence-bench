@@ -1,6 +1,6 @@
 # 发布 macOS 更新
 
-标准版仅面向 Apple Silicon。silence bench 空椅默录 使用 Sparkle 的签名版本清单，地址为 GitHub Releases 的 `latest/download/appcast.xml`。应用只会安装与当前应用标识匹配、构建号更高且签名验证成功的更新。
+标准版仅面向 Apple Silicon。空椅默录使用 Sparkle 的签名版本清单，地址为 GitHub Releases 的 `latest/download/appcast.xml`。应用只会安装与当前应用标识匹配、构建号更高且签名验证成功的更新。
 
 应用包名称取自 `Info.plist` 中的 `CFBundleDisplayName`。更新时保留原有应用标识和签名密钥。
 

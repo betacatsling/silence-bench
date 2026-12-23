@@ -1,16 +1,16 @@
-# silence bench 空椅默录
+# 空椅默录
 
-在读过的句子里背单词。silence bench 空椅默录 是一款原生 macOS 应用，能把自己的例句、场景和笔记放在词典释义旁边，按记忆情况安排复习。
+在读过的句子里背单词。空椅默录是一款原生 macOS 应用，能把自己的例句、场景和笔记放在词典释义旁边，按记忆情况安排复习。
 
-A native macOS vocabulary app built with SwiftUI. Import your own reading notes, compare definitions, and review with FSRS. Works offline, with a Chinese or English interface.
+Silence Bench is a native macOS vocabulary app built with SwiftUI. Import your own reading notes, compare definitions, and review with FSRS. Works offline, with a Chinese or English interface.
 
 [下载 Apple Silicon 版](https://github.com/betacatsling/silence-bench/releases/latest) · [试用示例词书](Examples/Coast.csv) · [构建与测试](#构建与测试) · [代码结构](docs/Architecture.md)
 
-![silence bench 空椅默录 的资料库，左侧是词书和篇章，中栏是单词列表，右侧显示释义和上下文](docs/images/library.png)
+![空椅默录的资料库，左侧是词书和篇章，中栏是单词列表，右侧显示释义和上下文](docs/images/library.png)
 
 ## 开始学习
 
-要求 macOS 15 或更高版本。解压后将「silence bench 空椅默录」拖进「应用程序」。发布包使用本机临时签名，未经 Apple 公证，macOS 可能阻止首次打开。也可以按下文从源码构建。
+要求 macOS 15 或更高版本。解压后将 `Silence Bench.app` 拖进「应用程序」。中文环境下显示为「空椅默录」，英文环境下显示为「Silence Bench」。发布包使用本机临时签名，未经 Apple 公证，macOS 可能阻止首次打开。也可以按下文从源码构建。
 
 1. 选择「内置词书」，或用 ⌘I 导入 [海岸手记](Examples/Coast.csv)。预览时可以改词书名、调整列的对应关系。
 2. 选中一本词书或其中一篇，按 ⌘↩ 开始。本轮优先安排到期词，再加入新词。
@@ -22,7 +22,7 @@ A native macOS vocabulary app built with SwiftUI. Import your own reading notes,
 
 从 1.7.0 起，应用默认每 4 小时向 GitHub Releases 检查稳定版。检查只读取版本清单，不上传词书、学习记录或系统配置。离线时可以照常背词。
 
-- 将鼠标移到左下角「设置」一行，点击右侧出现的刷新图标即可立即检查。侧栏折叠时，也可以从「silence bench 空椅默录」菜单检查。
+- 将鼠标移到左下角「设置」一行，点击右侧出现的刷新图标即可立即检查。侧栏折叠时，也可以从「空椅默录」菜单检查。
 - 发现新版时，按钮会变为「更新至 …」。点击后下载，验证签名，通过后安装并重新打开应用。学习或导入尚未结束时会暂缓重启。
 - 1.6.0 没有内置更新器，需手动安装一次新版。请将应用放在可写的「应用程序」文件夹再更新。可选离线语音会在更新前保留到本机数据目录。
 
@@ -56,6 +56,8 @@ A native macOS vocabulary app built with SwiftUI. Import your own reading notes,
 词典中词头下方的五颗星只表示个人星级，默认为 0。点击第几颗星就标为几星，再点当前亮起的最后一颗即可清零。同一拼写在不同词书和词典中共用一个星级，忽略大小写和首尾空格。不同词形、短语分开记录。
 
 左栏「单词本」按星级从高到低列出已打星的词，支持搜索、按星级筛选和移出。查到的新词也可以直接打星。个人星级不会创建学习卡、改变复习安排或改写原词典。原来词书里的星标以「收藏单词」和书签图标保留。完整 JSON 备份包含个人星级。
+
+在「单词本」中，按星级或搜索词筛选后，点「开始学习」即可练习当前列表。没有符合条件的单词时，按钮会变灰。同一拼写只练一次，优先使用已有的词书语境，只有词典释义的单词也能练习。每轮结束后可以单独重练忘记的词。单词本练习不改星级，也不改变词书的复习时间。
 
 ## 多词典联合查询
 
@@ -110,7 +112,7 @@ git clone https://github.com/betacatsling/silence-bench.git
 cd silence-bench
 ./check.sh
 ./build.sh release
-open ".build/silence bench 空椅默录.app"
+open ".build/Silence Bench.app"
 ```
 
 Apple Silicon 可选用本地合成语音 Amy（美式）和 Cori（英式）。首次构建会下载并校验[语音依赖](Vendor/Speech/SOURCES.md)，播放时无需联网。

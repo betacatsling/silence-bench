@@ -44,6 +44,9 @@ if [[ -n "${FOLIO_BUNDLE_ID:-}" ]]; then
   plutil -replace CFBundleIdentifier -string "$FOLIO_BUNDLE_ID" "$contents/Info.plist"
 fi
 cp Resources/{Dictionary.json,WordNet.sqlite,Article.css,*-LICENSE.txt} "$contents/Resources/"
+for locale in Resources/*.lproj; do
+  ditto --norsrc "$locale" "$contents/Resources/${locale:t}"
+done
 ditto --norsrc Tools/MDict "$contents/Resources/MDict"
 swift Tools/Icon.swift
 iconutil -c icns .build/Folio.iconset -o "$contents/Resources/Folio.icns"

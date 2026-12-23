@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class Store: NSObject, ObservableObject {
   private(set) var library = Library()
+  let folder: URL
   private var database: LibraryDatabase?
   private var index = LibraryIndex(entries: [])
   var books: [String] { index.books }
@@ -21,14 +22,15 @@ final class Store: NSObject, ObservableObject {
   @Published var scope: Scope? = .all {
     didSet {
       if scope != oldValue {
-        query = ""
         if scope == .notebook { notebookFilter = 0 }
-        refresh(reset: true)
+        if query.isEmpty { refresh(reset: true) } else { query = "" }
       }
     }
   }
   @Published var selection: UUID?
-  @Published var notebookFilter = 0 { didSet { refreshNotebook() } }
+  @Published var notebookFilter = 0 {
+    didSet { if oldValue != notebookFilter { refreshNotebook() } }
+  }
   @Published var notebookSelection: String?
   private(set) var marked = [NotebookWord]()
   func refreshNotebook() {
@@ -38,6 +40,9 @@ final class Store: NSObject, ObservableObject {
     }
   }
   func mark(_ word: String, _ stars: Int) {
+    guard !word.clean.isEmpty, (0...5).contains(stars), library.personalStars(word) != stars else {
+      return
+    }
     do {
       try writableDatabase().setRating(word, stars: stars)
       objectWillChange.send()
@@ -54,8 +59,20 @@ final class Store: NSObject, ObservableObject {
   var visible = [Entry]()
   @Published var studying = false
   @Published var runID = UUID()
-  @Published var queue = [UUID]()
-  @Published var position = 0
+  private var queue = [UUID]()
+  private(set) var practice: NotebookPractice?
+  var sessionCount: Int { practice?.cards.count ?? queue.count }
+  var canStart: Bool {
+    !studying && panel == nil && !importingBook
+      && (scope == .notebook ? !marked.isEmpty : !visible.isEmpty)
+  }
+  var selectedWord: String? {
+    if !studying && scope == .notebook {
+      return notebookSelection.flatMap { library.notebook?[$0]?.word }
+    }
+    return current?.word
+  }
+  @Published private(set) var position = 0
   @Published var shortcuts = Shortcuts.load() {
     didSet { shortcuts.save() }
   }
@@ -67,6 +84,9 @@ final class Store: NSObject, ObservableObject {
   @Published var importingBook = false
   var current: Entry? {
     if studying {
+      if let practice {
+        return practice.cards.indices.contains(position) ? practice.cards[position] : nil
+      }
       guard queue.indices.contains(position) else { return nil }
       guard let i = index[queue[position]] else { return nil }
       return library.entries[i]
@@ -81,17 +101,22 @@ final class Store: NSObject, ObservableObject {
     return bookTitle
   }
   func browse() {
-    if let e = current { selection = e.id }
+    if let e = current {
+      if practice != nil { notebookSelection = e.word.normal } else { selection = e.id }
+    }
+    practice = nil
+    queue.removeAll()
     studying = false
     refresh()
   }
   func openBook(_ b: String, group: String? = nil) {
+    if studying { browse() }
     query = ""
     scope = group.map { .group(b, $0) } ?? .book(b)
     start()
   }
   let voicePlayer = VoicePlayer()
-  @Published var uiLanguage = UserDefaults.standard.string(forKey: "uiLanguage") ?? "zh" {
+  @Published var uiLanguage = interfaceLanguage {
     didSet { UserDefaults.standard.set(uiLanguage, forKey: "uiLanguage") }
   }
   var uiLocale: Locale { Locale(identifier: uiLanguage == "en" ? "en_US" : "zh_Hans_CN") }
@@ -103,6 +128,7 @@ final class Store: NSObject, ObservableObject {
   }
   override convenience init() { self.init(folder: Library.folder) }
   init(folder: URL) {
+    self.folder = folder
     super.init()
     do {
       let storage = try LibraryDatabase(folder: folder)
@@ -145,7 +171,7 @@ final class Store: NSObject, ObservableObject {
   func refresh(reset: Bool = false) {
     visible = filteredEntries()
     if scope == .notebook {
-      selection = nil
+      if selection != nil { selection = nil }
       refreshNotebook()
       return
     }
@@ -189,13 +215,14 @@ final class Store: NSObject, ObservableObject {
     if !studying || position + 1 >= queue.count { refresh() }
   }
   func star(_ e: Entry) {
-    var x = e
+    guard practice == nil, let i = index[e.id] else { return }
+    var x = library.entries[i]
     x["star"] = x.starred ? "0" : "1"
     do { try put(x) } catch { self.error = error.localizedDescription }
   }
   func removeBook(_ b: String) {
     do {
-      try library.save(to: Library.folder.appending(path: "BeforeRemoval-\(UUID()).json"))
+      try library.save(to: folder.appending(path: "BeforeRemoval-\(UUID()).json"))
       var lib = library
       lib.entries.removeAll { $0.book == b }
       try commit(lib)
@@ -219,10 +246,20 @@ final class Store: NSObject, ObservableObject {
     panel = .create(e)
   }
   func start() {
-    guard scope != .notebook else { return }
+    if studying && current != nil { return }
     tick()
-    refresh()
+    if scope != .due { refresh() }
     let count = UserDefaults.standard.integer(forKey: "batch")
+    let limit = count > 0 ? count : 20
+    if scope == .notebook {
+      guard !marked.isEmpty else { return }
+      practice = NotebookPractice(words: marked, entries: library.entries, limit: limit)
+      queue.removeAll()
+      beginRound()
+      return
+    }
+    guard !visible.isEmpty else { return }
+    practice = nil
     if let book = scope?.book {
       UserDefaults.standard.set(book, forKey: "studyBook")
       if case .group(_, let g) = scope {
@@ -231,7 +268,26 @@ final class Store: NSObject, ObservableObject {
         UserDefaults.standard.removeObject(forKey: "studyGroup")
       }
     }
-    queue = StudyPlan.queue(from: visible, now: now, limit: count > 0 ? count : 20)
+    queue = StudyPlan.queue(from: visible, now: now, limit: limit)
+    beginRound()
+  }
+  func answer(_ grade: Rating, at date: Date = Date()) throws {
+    guard studying, let entry = current else { return }
+    if practice != nil {
+      if grade == .again { practice?.recordMiss(at: position) }
+    } else {
+      try put(StudyPlan.review(entry, grade: grade, at: date))
+    }
+    position += 1
+  }
+  func continuePractice(repeatMisses: Bool) {
+    guard studying, current == nil, let round = practice,
+      repeatMisses ? !round.missed.isEmpty : round.remainingCount > 0
+    else { return }
+    if repeatMisses { practice?.repeatMisses() } else { practice?.nextBatch() }
+    beginRound()
+  }
+  private func beginRound() {
     position = 0
     runID = UUID()
     studying = true
@@ -241,9 +297,10 @@ final class Store: NSObject, ObservableObject {
   ) {
     guard let s = board.string(forType: .string)?.clean, !s.isEmpty else { return }
     guard panel == nil else {
-      error.pointee = L(
-        "请先关闭 \(appDisplayName) 中打开的面板。", "Close the open panel in \(appDisplayName) first."
-      ) as NSString
+      error.pointee =
+        L(
+          "请先关闭 \(appDisplayName) 中打开的面板。", "Close the open panel in \(appDisplayName) first."
+        ) as NSString
       return
     }
     NSApp.activate(ignoringOtherApps: true)

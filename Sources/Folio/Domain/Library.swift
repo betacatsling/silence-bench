@@ -15,9 +15,10 @@ struct Library: Codable {
     notebook?[key] = NotebookWord(word: word.clean, stars: stars)
   }
   func markedWords(stars: Int, query: String) -> [NotebookWord] {
-    (notebook ?? [:]).values.filter {
+    let key = query.clean
+    return (notebook ?? [:]).values.filter {
       (stars == 0 || $0.stars == stars)
-        && (query.clean.isEmpty || $0.word.localizedCaseInsensitiveContains(query.clean))
+        && (key.isEmpty || $0.word.localizedCaseInsensitiveContains(key))
     }.sorted { a, b in a.stars != b.stars ? a.stars > b.stars : a.id < b.id }
   }
 

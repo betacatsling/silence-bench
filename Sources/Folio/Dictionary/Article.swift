@@ -14,6 +14,18 @@ struct Article: View {
   }
 }
 
+// The dictionary is laid out at its full height inside the page's ScrollView.
+// WebKit still consumes scroll-wheel events even when the DOM has overflow hidden.
+final class InlineArticleView: WKWebView {
+  override func scrollWheel(with event: NSEvent) {
+    if let outer = enclosingScrollView {
+      outer.scrollWheel(with: event)
+    } else {
+      super.scrollWheel(with: event)
+    }
+  }
+}
+
 private struct ArticleWeb: NSViewRepresentable {
   let url: URL
   let html: String
@@ -29,13 +41,23 @@ private struct ArticleWeb: NSViewRepresentable {
     let controller = c.userContentController
     controller.add(context.coordinator, contentWorld: .defaultClient, name: "measure")
     let measure = """
-      const resize = () => window.webkit.messageHandlers.measure.postMessage(document.body.offsetHeight);
-      new ResizeObserver(resize).observe(document.body); resize();
+      let previousHeight = 0;
+      const measure = () => {
+        const body = document.body;
+        const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight));
+        if (height > 0 && height !== previousHeight) {
+          previousHeight = height;
+          window.webkit.messageHandlers.measure.postMessage(height);
+        }
+      };
+      new ResizeObserver(measure).observe(document.body);
+      window.addEventListener('load', measure);
+      measure();
       """
     controller.addUserScript(
       WKUserScript(
         source: measure, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-    let web = WKWebView(frame: .zero, configuration: c)
+    let web = InlineArticleView(frame: .zero, configuration: c)
     web.setValue(false, forKey: "drawsBackground")
     web.navigationDelegate = context.coordinator
     return web
@@ -77,8 +99,11 @@ private struct ArticleWeb: NSViewRepresentable {
     func userContentController(
       _ controller: WKUserContentController, didReceive message: WKScriptMessage
     ) {
-      guard let h = message.body as? Double, h > 0 else { return }
-      parent.height = CGFloat(min(120000, ceil(h) + 6))
+      guard message.frameInfo.isMainFrame, let h = message.body as? Double,
+        h.isFinite, h > 0
+      else { return }
+      let height = CGFloat(min(120000, ceil(h) + 6))
+      if parent.height != height { parent.height = height }
     }
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
       guard let u = task.request.url, u.host == "local",

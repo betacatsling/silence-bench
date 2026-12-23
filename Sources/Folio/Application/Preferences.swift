@@ -1,7 +1,12 @@
 import SwiftUI
 
+var interfaceLanguage: String {
+  UserDefaults.standard.string(forKey: "uiLanguage")
+    ?? (Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? "zh" : "en")
+}
+
 func L(_ chinese: String, _ english: String) -> String {
-  UserDefaults.standard.string(forKey: "uiLanguage") == "en" ? english : chinese
+  interfaceLanguage == "en" ? english : chinese
 }
 
 struct Preferences: View {
