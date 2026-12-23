@@ -1,6 +1,6 @@
 import Foundation
 
-enum Scope: Hashable {
+enum Scope: Hashable, Codable {
   case all, due, stars, notebook
   case book(String)
   case group(String, String)

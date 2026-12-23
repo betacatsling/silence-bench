@@ -7,8 +7,8 @@ struct DictionaryPreferences: View {
       Text(L("词典优先级", "Dictionary Priority")).font(.headline)
       Text(
         L(
-          "拖动词典或点击箭头调整顺序。自动查词优先显示完整词条和短语释义，再显示例句和相关单词。",
-          "Drag or use the arrows to reorder. Entries and phrase definitions come before examples and related words."
+          "拖动词典或点击箭头调整顺序。查到的释义会按这里的顺序从上到下显示。",
+          "Drag or use the arrows to reorder. Matching dictionaries appear in this order on the page."
         )
       )
       .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -34,7 +34,7 @@ struct DictionaryPreferences: View {
           Label(L("导入词典…", "Import Dictionary…"), systemImage: "plus")
         }.disabled(store.indexing)
         Spacer()
-        Text(L("切换词典只影响当前词条", "Manual selection applies to this entry only."))
+        Text(L("用于资料库、单词本和学习页", "Applies to the library, notebook and study view."))
           .font(.caption).foregroundStyle(.secondary)
       }
     }.padding(22)

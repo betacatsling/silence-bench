@@ -13,9 +13,7 @@ struct Preferences: View {
   private let neuralVoices =
     VoicePack.current != nil
   @EnvironmentObject var s: Store
-  @AppStorage("batch") var batch = 20
   @AppStorage("appearance") var appearance = "system"
-  @AppStorage("showProgress") var showProgress = true
   @AppStorage("showExample") var showExample = true
   var body: some View {
     TabView(selection: $s.settingsTab) {
@@ -34,18 +32,9 @@ struct Preferences: View {
           Text(L("界面", "Interface"))
         }
         Section {
-          Stepper(value: $batch, in: 1...100) {
-            LabeledContent(L("每轮词数", "Words per session")) { Text("\(batch)").monospacedDigit() }
-          }
-          Toggle(L("显示本轮进度", "Show session progress"), isOn: $showProgress)
           Toggle(L("翻面前显示英文例句", "Show the example before revealing the answer"), isOn: $showExample)
         } header: {
           Text(L("学习", "Study"))
-        } footer: {
-          Text(
-            L(
-              "每轮先复习到期词，再按词书顺序学习新词。", "Due reviews come first, followed by new words in book order."
-            ))
         }
       }.formStyle(.grouped)
         .tabItem { Label(L("通用", "General"), systemImage: "gearshape") }.tag(0)

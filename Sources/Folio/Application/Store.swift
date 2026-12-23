@@ -59,9 +59,14 @@ final class Store: NSObject, ObservableObject {
   var visible = [Entry]()
   @Published var studying = false
   @Published var runID = UUID()
-  private var queue = [UUID]()
+  private var stream: StudyStream?
+  private var previous: (stream: StudyStream, entry: Entry, scheduled: Bool)?
+  private let studyDefaults: UserDefaults?
+  private var location: StudyLocation?
   private(set) var practice: NotebookPractice?
-  var sessionCount: Int { practice?.cards.count ?? queue.count }
+  @Published private(set) var revealed = false
+  var canUndoAnswer: Bool { previous != nil }
+  var position: Int { stream?.position ?? 0 }
   var canStart: Bool {
     !studying && panel == nil && !importingBook
       && (scope == .notebook ? !marked.isEmpty : !visible.isEmpty)
@@ -72,7 +77,6 @@ final class Store: NSObject, ObservableObject {
     }
     return current?.word
   }
-  @Published private(set) var position = 0
   @Published var shortcuts = Shortcuts.load() {
     didSet { shortcuts.save() }
   }
@@ -84,14 +88,13 @@ final class Store: NSObject, ObservableObject {
   @Published var importingBook = false
   var current: Entry? {
     if studying {
+      guard let stream else { return nil }
       if let practice {
-        guard practice.cards.indices.contains(position) else { return nil }
-        var card = practice.cards[position]
+        var card = practice.cards[stream.cursor]
         if let i = index[card.id] { card["note"] = library.entries[i]["note"] }
         return card
       }
-      guard queue.indices.contains(position) else { return nil }
-      guard let i = index[queue[position]] else { return nil }
+      guard let i = index[stream.id] else { return nil }
       return library.entries[i]
     }
     guard let selection, let i = index[selection] else { return nil }
@@ -104,11 +107,14 @@ final class Store: NSObject, ObservableObject {
     return bookTitle
   }
   func browse() {
+    if studying { remember(active: false) }
     if let e = current {
       if practice != nil { notebookSelection = e.word.normal } else { selection = e.id }
     }
     practice = nil
-    queue.removeAll()
+    stream = nil
+    previous = nil
+    revealed = false
     studying = false
     refresh()
   }
@@ -129,24 +135,25 @@ final class Store: NSObject, ObservableObject {
   @Published var speed = UserDefaults.standard.object(forKey: "voiceRate") as? Double ?? 1.0 {
     didSet { UserDefaults.standard.set(speed, forKey: "voiceRate") }
   }
-  override convenience init() { self.init(folder: Library.folder) }
-  init(folder: URL) {
+  override convenience init() { self.init(folder: Library.folder, studyDefaults: .standard) }
+  init(folder: URL, studyDefaults: UserDefaults? = nil) {
     self.folder = folder
+    self.studyDefaults = studyDefaults
     super.init()
     do {
       let storage = try LibraryDatabase(folder: folder)
       library = try storage.load()
       database = storage
       index = LibraryIndex(entries: library.entries, now: now)
-      if let b = UserDefaults.standard.string(forKey: "studyBook"), books.contains(b) {
-        if let g = UserDefaults.standard.string(forKey: "studyGroup"),
+      if let b = studyDefaults?.string(forKey: "studyBook"), books.contains(b) {
+        if let g = studyDefaults?.string(forKey: "studyGroup"),
           groups[b]?.contains(g) == true
         {
           scope = .group(b, g)
         } else {
           scope = .book(b)
         }
-      } else if let last = UserDefaults.standard.string(forKey: "last"),
+      } else if let last = studyDefaults?.string(forKey: "last"),
         let uuid = UUID(uuidString: last),
         let e = library.entries.first(where: { $0.id == uuid })
       {
@@ -155,12 +162,26 @@ final class Store: NSObject, ObservableObject {
         scope = .book(first)
       }
       refresh(reset: true)
-      if let id = UserDefaults.standard.string(forKey: "last"), let uuid = UUID(uuidString: id),
+      if let id = studyDefaults?.string(forKey: "last"), let uuid = UUID(uuidString: id),
         visible.contains(where: { $0.id == uuid })
       {
         selection = uuid
       } else if let first = visible.first(where: { $0.starred }) {
         selection = first.id
+      }
+      if let data = studyDefaults?.data(forKey: "studyLocation"),
+        let saved = try? JSONDecoder().decode(StudyLocation.self, from: data),
+        saved.scope.book == nil || count(saved.scope) > 0
+      {
+        location = saved
+        scope = saved.scope
+        if scope == .notebook { notebookFilter = saved.filter }
+        query = saved.query
+        refresh()
+        if saved.active { start() }
+      } else if let book = studyDefaults?.string(forKey: "studyBook"), books.contains(book) {
+        // On first launch after the upgrade, continue the previously studied book.
+        start()
       }
     } catch {
       self.error =
@@ -189,6 +210,7 @@ final class Store: NSObject, ObservableObject {
 
   func commit(_ next: Library) throws {
     try writableDatabase().replace(with: next)
+    if studying { browse() }
     now = Date()
     library = next
     index = LibraryIndex(entries: next.entries, now: now)
@@ -212,10 +234,10 @@ final class Store: NSObject, ObservableObject {
     try writableDatabase().update(entry)
     now = Date()
     index.update(at: i, from: old, to: entry, now: now)
-    // A running session resolves its frozen IDs through the index. Refresh the list on exit.
+    // Avoid copying the entire visible array on every answer. Rebuild it on exit.
     if studying { visible = [] }
     library.entries[i] = entry
-    if !studying || position + 1 >= queue.count { refresh() }
+    if !studying { refresh() }
   }
   // Resolve the original row again so a practice card or an old draft can never
   // replace the entry's scheduling data, spelling or bookmark.
@@ -261,53 +283,115 @@ final class Store: NSObject, ObservableObject {
     if case .group(_, let g) = scope { e["group"] = g }
     panel = .create(e)
   }
+  private func remember(active: Bool) {
+    guard let entry = current else { return }
+    let point = StudyLocation(
+      scope: scope ?? .all, query: query, filter: scope == .notebook ? notebookFilter : 0,
+      id: entry.id, notebookWord: practice == nil ? nil : entry.word.normal, active: active)
+    location = point
+    studyDefaults?.set(try? JSONEncoder().encode(point), forKey: "studyLocation")
+  }
+
+  private func studyEntries() -> [Entry] {
+    if let practice { return practice.cards }
+    if scope == .due {
+      // Include future reviews in the pool so they can become due while we study.
+      return index.matching(library.entries, scope: .all, query: query, now: now)
+        .filter { $0.card != nil }
+    }
+    guard case .group(let book, let group) = scope, query.clean.isEmpty else { return visible }
+    let bookEntries = index.matching(library.entries, scope: .book(book), query: "", now: now)
+    guard let first = visible.first,
+      let pivot = bookEntries.firstIndex(where: { $0.id == first.id })
+    else { return visible }
+    // New words start in the chosen chapter, then continue through this book.
+    return visible + bookEntries[pivot...].filter { $0["group"] != group } + bookEntries[..<pivot]
+  }
+
   func start() {
-    if studying && current != nil { return }
+    guard canStart else { return }
     tick()
     if scope != .due { refresh() }
-    let count = UserDefaults.standard.integer(forKey: "batch")
-    let limit = count > 0 ? count : 20
     if scope == .notebook {
       guard !marked.isEmpty else { return }
-      practice = NotebookPractice(words: marked, entries: library.entries, limit: limit)
-      queue.removeAll()
-      beginRound()
-      return
+      practice = NotebookPractice(words: marked, entries: library.entries)
+    } else {
+      guard !visible.isEmpty else { return }
+      practice = nil
     }
-    guard !visible.isEmpty else { return }
-    practice = nil
-    if let book = scope?.book {
-      UserDefaults.standard.set(book, forKey: "studyBook")
-      if case .group(_, let g) = scope {
-        UserDefaults.standard.set(g, forKey: "studyGroup")
+    var resume: UUID?
+    if let location, location.scope == scope, location.query == query,
+      scope != .notebook || location.filter == notebookFilter
+    {
+      if let practice {
+        resume = practice.cards.first { $0.word.normal == location.notebookWord }?.id
       } else {
-        UserDefaults.standard.removeObject(forKey: "studyGroup")
+        resume = location.id
       }
     }
-    queue = StudyPlan.queue(from: visible, now: now, limit: limit)
-    beginRound()
-  }
-  func answer(_ grade: Rating, at date: Date = Date()) throws {
-    guard studying, let entry = current else { return }
-    if practice != nil {
-      if grade == .again { practice?.recordMiss(at: position) }
-    } else {
-      try put(StudyPlan.review(entry, grade: grade, at: date))
+    if resume == nil, case .group = scope {
+      resume =
+        visible.filter { $0.due(now) }.min {
+          ($0.card?.due ?? .distantFuture) < ($1.card?.due ?? .distantFuture)
+        }?.id
     }
-    position += 1
-  }
-  func continuePractice(repeatMisses: Bool) {
-    guard studying, current == nil, let round = practice,
-      repeatMisses ? !round.missed.isEmpty : round.remainingCount > 0
+    guard
+      let flow = StudyStream(
+        entries: studyEntries(), now: now, dueOnly: scope == .due, resume: resume)
     else { return }
-    if repeatMisses { practice?.repeatMisses() } else { practice?.nextBatch() }
-    beginRound()
-  }
-  private func beginRound() {
-    position = 0
+    if let book = scope?.book {
+      studyDefaults?.set(book, forKey: "studyBook")
+      if case .group(_, let g) = scope {
+        studyDefaults?.set(g, forKey: "studyGroup")
+      } else {
+        studyDefaults?.removeObject(forKey: "studyGroup")
+      }
+    }
+    stream = flow
+    previous = nil
+    revealed = false
     runID = UUID()
     studying = true
+    remember(active: true)
   }
+
+  func reveal() {
+    guard studying, current != nil else { return }
+    revealed = true
+  }
+
+  func hideAnswer() { revealed = false }
+
+  func answer(_ grade: Rating, at date: Date = Date()) throws {
+    guard studying, revealed, let stream, let entry = current else { return }
+    // Early retries and extra practice must not inflate repetitions or move the due date.
+    let scheduled = practice == nil && (entry.card == nil || entry.due(date))
+    var updated = entry
+    if scheduled {
+      updated = try StudyPlan.review(entry, grade: grade, at: date)
+      try put(updated)
+    }
+    previous = (stream, entry, scheduled)
+    self.stream?.advance(after: updated, missed: grade == .again, now: date)
+    revealed = false
+    remember(active: true)
+  }
+
+  func undoAnswer() throws {
+    guard studying, let previous else { return }
+    if previous.scheduled {
+      guard let i = index[previous.entry.id] else { return }
+      // Preserve notes and bookmarks changed since the answer.
+      var restored = library.entries[i]
+      restored.card = previous.entry.card
+      try put(restored)
+    }
+    stream = previous.stream
+    self.previous = nil
+    revealed = true
+    remember(active: true)
+  }
+
   @objc func collect(
     _ board: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>
   ) {

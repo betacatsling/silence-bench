@@ -52,17 +52,17 @@ final class PracticeTests: XCTestCase {
     store.notebookFilter = 4
     store.query = "river"
     store.start()
-    XCTAssertEqual(store.sessionCount, 1)
+    XCTAssertEqual(store.practice?.cards.count, 1)
     XCTAssertEqual(store.current?["example"], "The river froze.")
     XCTAssertFalse(store.canPerformWordAction(.bookmark))
     store.performWordAction(.bookmark)
+    store.reveal()
     try store.answer(.again)
-    XCTAssertNil(store.current)
-    XCTAssertEqual(store.practice?.missed.count, 1)
-    store.continuePractice(repeatMisses: true)
+    XCTAssertFalse(store.revealed)
     XCTAssertEqual(store.current?.word.normal, "river")
+    store.reveal()
     try store.answer(.good)
-    XCTAssertEqual(store.practice?.missed.count, 0)
+    XCTAssertEqual(store.position, 2)
     store.browse()
     XCTAssertEqual(store.selectedWord, "RIVER")
     XCTAssertEqual(store.notebookFilter, 4)
@@ -71,6 +71,7 @@ final class PracticeTests: XCTestCase {
     store.start()
     XCTAssertEqual(store.current?.word, "shore")
     XCTAssertTrue(store.current?.book.isEmpty == true)
+    store.reveal()
     try store.answer(.again)
     store.browse()
     let saved = try LibraryDatabase(folder: folder).load()
@@ -81,18 +82,18 @@ final class PracticeTests: XCTestCase {
     XCTAssertEqual(saved.personalStars("riverbed"), 5)
   }
 
-  func testNotebookBatchKeepsUnseenWordsDuringRetry() {
+  func testNotebookRevisitsMissesWithoutBreakingTheStream() throws {
     let words = ["first", "second", "third", "last"].map { NotebookWord(word: $0, stars: 3) }
-    var round = NotebookPractice(words: words, entries: [], limit: 2)
-    XCTAssertEqual(round.cards.map(\.word), ["first", "second"])
-    round.recordMiss(at: 1)
-    round.repeatMisses()
-    XCTAssertEqual(round.cards.map(\.word), ["second"])
-    XCTAssertEqual(round.remainingCount, 2)
-    round.nextBatch()
-    XCTAssertEqual(round.cards.map(\.word), ["third", "last"])
-    XCTAssertEqual(round.remainingCount, 0)
-    XCTAssertTrue(round.missed.isEmpty)
+    let practice = NotebookPractice(words: words, entries: [])
+    let now = Date()
+    var flow = try XCTUnwrap(StudyStream(entries: practice.cards, now: now))
+    var shown: [String] = []
+    for i in 0..<6 {
+      let item = practice.cards[flow.cursor]
+      shown.append(item.word)
+      flow.advance(after: item, missed: i == 0, now: now)
+    }
+    XCTAssertEqual(shown, ["first", "second", "third", "first", "last", "second"])
   }
 
   @MainActor
@@ -136,8 +137,8 @@ final class PracticeTests: XCTestCase {
     XCTAssertEqual(context.id, word.id)
     try store.setNote("updated", for: context.id)
     XCTAssertEqual(store.current?["note"], "updated")
+    store.reveal()
     try store.answer(.again)
-    store.continuePractice(repeatMisses: true)
     XCTAssertEqual(store.current?["note"], "updated")
     XCTAssertThrowsError(try store.setNote("missing", for: UUID()))
     word["note"] = "updated"
@@ -155,7 +156,8 @@ final class PracticeTests: XCTestCase {
     let id = try XCTUnwrap(store.current?.id)
     store.mark("sea", 0)
     XCTAssertEqual(store.current?.id, id)
-    XCTAssertEqual(store.sessionCount, 1)
+    XCTAssertEqual(store.practice?.cards.count, 1)
+    store.reveal()
     try store.answer(.good)
     store.browse()
     XCTAssertFalse(store.canStart)
@@ -173,6 +175,7 @@ final class PracticeTests: XCTestCase {
     let run = store.runID
     store.start()
     XCTAssertEqual(store.runID, run)
+    store.reveal()
     try store.answer(.good)
     try store.answer(.again)
     store.browse()

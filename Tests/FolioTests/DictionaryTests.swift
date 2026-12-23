@@ -19,15 +19,25 @@ final class DictionaryTests: XCTestCase {
       ["A", Reference.system, "B", "C", Reference.wordnet])
   }
 
-  func testExactAndFocusedRespectOrderBeforeExamplesAndComponents() {
+  func testAllMatchesFollowUserOrderRegardlessOfMatchType() {
     func hit(_ name: String, _ match: DictionaryLookup.Match) -> DictionaryLookup {
       DictionaryLookup(
         source: name, head: "turn", rows: ["Turn around."], archive: nil,
         match: match, focus: nil)
     }
     let entries = [hit("a", .related), hit("b", .example), hit("c", .phrase), hit("d", .entry)]
-    XCTAssertEqual(DictionaryLookup.ranked(entries).map(\.source), ["c", "d", "b", "a"])
-    XCTAssertEqual(DictionaryLookup.ranked(entries.reversed()).map(\.source), ["d", "c", "b", "a"])
+    let lookup: (String, String) -> DictionaryLookup? = { _, source in
+      entries.first { $0.source == source }
+    }
+    let sources = ["a", "missing", "b", "a", "c", "d"]
+    let results = DictionaryLookup.search(term: "turn", sources: sources, lookup: lookup)
+    XCTAssertEqual(results.map(\.source), ["a", "b", "c", "d"])
+    XCTAssertEqual(results.map(\.match), [.related, .example, .phrase, .entry])
+    XCTAssertEqual(
+      DictionaryLookup.search(term: "turn", sources: ["d", "a", "b", "c"], lookup: lookup)
+        .map(\.source), ["d", "a", "b", "c"])
+    XCTAssertTrue(
+      DictionaryLookup.search(term: "turn", sources: ["missing"], lookup: lookup).isEmpty)
     XCTAssertNil(DictionaryLookup.resolve(term: "no match", source: "X", archive: nil) { _ in nil })
   }
 

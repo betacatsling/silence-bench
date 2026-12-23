@@ -201,13 +201,15 @@ struct Browser: View {
           if s.scope == .notebook {
             NotebookDetail()
           } else if let e = s.current {
-            ScrollView {
-              VStack(alignment: .leading, spacing: 24) {
-                Page(e: e)
-                Divider()
-                ReferencePane(word: e.word)
-              }.frame(maxWidth: 680, alignment: .leading)
-                .padding(.horizontal, 38).padding(.vertical, 18).frame(maxWidth: .infinity)
+            ScrollViewReader { scroll in
+              ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                  Page(e: e)
+                  Divider()
+                  ReferencePane(word: e.word, scroll: scroll)
+                }.frame(maxWidth: 680, alignment: .leading)
+                  .padding(.horizontal, 38).padding(.vertical, 18).frame(maxWidth: .infinity)
+              }
             }.id(e.id)
           } else if s.library.entries.isEmpty {
             ContentUnavailableView {

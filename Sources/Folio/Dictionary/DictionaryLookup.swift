@@ -16,39 +16,40 @@ struct DictionaryLookup: Sendable {
     let rows: [String]
   }
 
-  /// Use one result per dictionary. Never let a component hide a full phrase in another source.
-  static func search(term: String, sources: [String]) -> [DictionaryLookup] {
+  /// Resolve the best match within each source, never across sources.
+  static func search(
+    term: String, sources: [String],
+    lookup: (String, String) -> DictionaryLookup? = lookup
+  ) -> [DictionaryLookup] {
     var hits: [DictionaryLookup] = []
-    for source in sources {
+    var seen = Set<String>()
+    for source in sources where seen.insert(source).inserted {
       if Task.isCancelled { return [] }
-      let url = Reference.sourceURL(source)
-      let archive = url.flatMap {
-        source != Reference.system && source != Reference.wordnet && Reference.isMDict($0)
-          ? $0 : nil
-      }
-      let hit = resolve(term: term, source: source, archive: archive) { key in
-        if let archive {
-          guard let article = Reference.article(key, in: archive) else { return nil }
-          return Entry(head: article.head, rows: [article.html])
-        }
-        let rows = Reference.read(key, source: source)
-        guard let first = rows.first else { return nil }
-        if source == Reference.system, key.contains(" "),
-          !first.normal.hasPrefix(key.normal + " "), first.normal != key.normal
-        {
-          return Entry(head: String(first.prefix { $0 != "|" && $0 != " " }), rows: rows)
-        }
-        return Entry(head: key, rows: rows)
-      }
-      if let hit { hits.append(hit) }
+      if let hit = lookup(term, source) { hits.append(hit) }
     }
-    return ranked(hits)
+    return hits
   }
 
-  static func ranked(_ hits: [DictionaryLookup]) -> [DictionaryLookup] {
-    // An indexed phrase and a definition inside an entry are equally useful. Preserve user order.
-    hits.filter { $0.match == .entry || $0.match == .phrase }
-      + hits.filter { $0.match == .example } + hits.filter { $0.match == .related }
+  private static func lookup(term: String, source: String) -> DictionaryLookup? {
+    let url = Reference.sourceURL(source)
+    let archive = url.flatMap {
+      source != Reference.system && source != Reference.wordnet && Reference.isMDict($0)
+        ? $0 : nil
+    }
+    return resolve(term: term, source: source, archive: archive) { key in
+      if let archive {
+        guard let article = Reference.article(key, in: archive) else { return nil }
+        return Entry(head: article.head, rows: [article.html])
+      }
+      let rows = Reference.read(key, source: source)
+      guard let first = rows.first else { return nil }
+      if source == Reference.system, key.contains(" "),
+        !first.normal.hasPrefix(key.normal + " "), first.normal != key.normal
+      {
+        return Entry(head: String(first.prefix { $0 != "|" && $0 != " " }), rows: rows)
+      }
+      return Entry(head: key, rows: rows)
+    }
   }
 
   static func resolve(term: String, source: String, archive: URL?, read: (String) -> Entry?)

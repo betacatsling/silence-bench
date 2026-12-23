@@ -64,14 +64,17 @@ final class LibraryTests: XCTestCase {
     XCTAssertEqual(try db.load().entries, lib.entries)
     XCTAssertEqual(try db.load().notebook, lib.notebook)
   }
-  func testDueOrderStableAndBounded() {
+  func testDueOrderIsStableWithFreshWordsInterleaved() throws {
     let rows = [
       entry("fresh"), entry("later", due: 1), entry("now", due: 0), entry("old", due: -9),
       entry("tie", due: -9),
     ]
-    XCTAssertEqual(
-      StudyPlan.queue(from: rows, now: now, limit: 4), [3, 4, 2, 0].map { rows[$0].id })
-    XCTAssertEqual(StudyPlan.queue(from: rows, now: now, limit: 1), [rows[3].id])
+    var stream = try XCTUnwrap(StudyStream(entries: rows, now: now))
+    for expected in [3, 0, 4, 2] {
+      XCTAssertEqual(stream.cursor, expected)
+      let updated = try StudyPlan.review(rows[expected], grade: .good, at: now)
+      stream.advance(after: updated, missed: false, now: now)
+    }
   }
   func testIndexTracksScheduleAndBookmarkChanges() {
     var entries = [entry("River", due: -1), entry("delta", due: 2), entry("sea", due: 2)]

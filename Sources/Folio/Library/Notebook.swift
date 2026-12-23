@@ -67,9 +67,11 @@ struct NotebookDetail: View {
   @EnvironmentObject var s: Store
   var body: some View {
     if let key = s.notebookSelection, let word = s.library.notebook?[key]?.word {
-      ScrollView {
-        ReferencePane(word: word).frame(maxWidth: 680, alignment: .leading)
-          .padding(.horizontal, 38).padding(.vertical, 30).frame(maxWidth: .infinity)
+      ScrollViewReader { scroll in
+        ScrollView {
+          ReferencePane(word: word, scroll: scroll).frame(maxWidth: 680, alignment: .leading)
+            .padding(.horizontal, 38).padding(.vertical, 30).frame(maxWidth: .infinity)
+        }
       }.id(key)
     } else if s.library.notebook?.isEmpty != false {
       ContentUnavailableView(
