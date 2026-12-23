@@ -23,6 +23,8 @@ struct Library: Codable {
   }
 
   var entries: [Entry] = []
+  var articles: [ReadingArticle]?
+  var reading: [ReadingArticle] { articles ?? [] }
   static let folder = URL.applicationSupportDirectory.appending(
     path: Bundle.main.bundleIdentifier?.hasSuffix(".FolioQA") == true ? "FolioQA" : "Folio")
   static let file = folder.appending(path: "Library.sqlite")
@@ -46,6 +48,7 @@ struct Library: Codable {
     {
       throw Problem("单词本中有无效的星级或词头。")
     }
+    try lib.validateReading()
     return lib
   }
   // Match repeated senses in source order. A new file can add multiple senses of one word.

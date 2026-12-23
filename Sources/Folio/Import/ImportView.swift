@@ -16,6 +16,7 @@ struct ImportView: View {
       duplicate = preview.filter { old.contains($0.key) }.count
       invalid =
         preview.isEmpty && data.backup?.notebook?.isEmpty != false
+          && data.backup?.reading.isEmpty != false
         ? L("没有找到单词。", "No words found.") : ""
     } catch {
       invalid = error.localizedDescription
@@ -26,7 +27,7 @@ struct ImportView: View {
     do {
       var lib = s.library
       if let backup = data.backup {
-        if !lib.entries.isEmpty || lib.notebook?.isEmpty == false {
+        if !lib.entries.isEmpty || lib.notebook?.isEmpty == false || !lib.reading.isEmpty {
           try lib.save(to: s.folder.appending(path: "BeforeRestore-\(UUID()).json"))
         }
         lib = backup
@@ -114,8 +115,8 @@ struct ImportView: View {
       } else {
         Text(
           L(
-            "将用备份中的 \(data.rows.count) 条记录替换所有词书、单词本和学习进度。当前数据会先自动保存一份副本。",
-            "Replace the library, notebook and progress with \(data.rows.count) entries from backup? A copy of your current data will be saved."
+            "将用备份中的 \(data.rows.count) 条记录和 \(data.backup?.reading.count ?? 0) 篇文章替换所有词书、文章、单词本和学习进度。当前数据会先自动保存一份副本。",
+            "Replace all articles, books, notebook and progress with \(data.rows.count) entries and \(data.backup?.reading.count ?? 0) articles? Your current library will be backed up."
           ))
       }
       if !invalid.isEmpty || !message.isEmpty { Text(invalid + message).foregroundStyle(.red) }
@@ -125,8 +126,7 @@ struct ImportView: View {
         Button(
           data.backup == nil ? L("导入", "Import") : L("恢复并替换", "Restore and replace"), action: save
         ).keyboardShortcut(.defaultAction)
-          .disabled(
-            (!invalid.isEmpty || preview.isEmpty) && data.backup?.notebook?.isEmpty != false)
+          .disabled(!invalid.isEmpty)
       }
     }.padding(22).frame(width: 610, height: data.backup == nil ? 550 : 200)
       .onAppear { rebuild() }.onChange(of: data.mapping) { rebuild() }.onChange(of: data.name) {

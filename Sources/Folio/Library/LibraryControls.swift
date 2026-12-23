@@ -77,6 +77,14 @@ struct DetailControls: View {
     HStack(spacing: 10) {
       IconAction(symbol: "square.and.pencil", title: ShortcutAction.newWord.title) { s.new() }
         .controlSurface()
+      if let book = s.scope?.book {
+        Button {
+          s.showReader(book)
+        } label: {
+          Label(L("文章", "Read"), systemImage: "book.pages")
+            .font(.system(size: 13, weight: .medium)).padding(.horizontal, 12).frame(height: 34)
+        }.buttonStyle(.plain).foregroundStyle(accent).controlSurface().disabled(s.importingBook)
+      }
       Spacer()
       if s.selectedWord != nil {
         HStack(spacing: 2) {
@@ -97,6 +105,11 @@ struct DetailControls: View {
       HStack(spacing: 2) {
         if let e = s.current { BookmarkControl(entry: e) }
         Menu {
+          if let book = s.scope?.book {
+            Button(L("重命名词书…", "Rename Book…")) { s.panel = .rename(book) }.disabled(
+              s.importingBook)
+            Divider()
+          }
           Button(L("导出当前列表…", "Export list…")) { s.export(backup: false) }
           Button(L("备份所有词书…", "Back up library…")) { s.export(backup: true) }
           if let e = s.current {

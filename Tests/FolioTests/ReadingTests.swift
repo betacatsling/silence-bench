@@ -1,0 +1,175 @@
+import FSRS
+import Foundation
+import XCTest
+
+@testable import Folio
+
+final class ReadingTests: XCTestCase {
+  let folder = URL.temporaryDirectory.appending(
+    path: UUID().uuidString, directoryHint: .isDirectory)
+  override func setUpWithError() throws {
+    try FileManager.default.createDirectory(
+      at: folder.appending(path: "Vocabulary"), withIntermediateDirectories: true)
+  }
+  override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
+
+  func sample() throws -> (ReadingArticle, [Entry]) {
+    let file = folder.appending(path: "Story.md")
+    try """
+    # River
+    ## On shore
+    **A**　🌿 We're walking along the bank.
+    ## Home
+    **B**　🌿 We're walking along the bank.
+    **B**　🌿 We're walking along the bank.
+    """.write(to: file, atomically: true, encoding: .utf8)
+    let rows = [("walk", "**walking** along"), ("walk along", "**walking along**")].map {
+      Entry(
+        book: "A",
+        data: [
+          "word": $0.0, "example": $0.1, "原文路径": "../Story.md", "scene": "Home", "note": "mine",
+        ])
+    }
+    let result = try ReadingImport.linked(
+      book: "A", entries: rows, folder: folder.appending(path: "Vocabulary"), excluding: [])
+    return (try XCTUnwrap(result.first), rows)
+  }
+
+  func testSceneVariantsOverlapAndUTF16() throws {
+    let (a, entries) = try sample()
+    XCTAssertEqual(a.marks.count, 4)
+    XCTAssertEqual(a.cardIDs, entries.map(\.id))
+    XCTAssertEqual(
+      a.marks.map { a.string($0.range) }, ["walking", "walking along", "walking", "walking along"])
+    for mark in a.marks {
+      XCTAssertEqual(a.scene(at: mark.range.location), "Home")
+      XCTAssertTrue(a.example(for: mark).contains("🌿"))
+    }
+    var invalid = a
+    invalid.marks[0].range = NSRange(location: Int.max, length: 9)
+    XCTAssertThrowsError(try Library(entries: entries, articles: [invalid]).validateReading())
+    XCTAssertThrowsError(try Library(entries: [], articles: [a]).validateReading())
+  }
+
+  @MainActor func testAddLinksAndPreservesExistingProgress() throws {
+    let (a, rows) = try sample()
+    let s = Store(folder: folder)
+    var existing = Entry(book: "A", data: ["word": "bank", "note": "original"])
+    existing = try StudyPlan.review(existing, grade: .good, at: Date())
+    try s.commit(Library(entries: [existing] + rows, articles: [a]))
+    let bank = ReadingMark(range: (a.text as NSString).range(of: "bank"), word: "bank")
+    try s.highlight(in: a.id, mark: bank)
+    try s.highlight(in: a.id, mark: bank)
+    XCTAssertEqual(s.library.entries.count, 3)
+    XCTAssertEqual(s.entry(existing.id), existing)
+    XCTAssertEqual(s.origins(existing).count, 1)
+    let mark = ReadingMark(
+      range: (a.text as NSString).range(of: "along the bank"), word: "along the bank")
+    try s.highlight(in: a.id, mark: mark)
+    XCTAssertEqual(s.library.entries.count, 4)
+    let id = try XCTUnwrap(s.library.entries.last?.id)
+    XCTAssertTrue(try XCTUnwrap(s.entry(id))["example"].contains("**along the bank**"))
+    try s.setNote("phrase note", for: id)
+    try s.unmark(in: a.id, mark: mark)
+    XCTAssertEqual(s.entry(id)?["note"], "phrase note")
+    s.remove(rows[0])
+    let reloaded = try LibraryDatabase(folder: folder).load()
+    XCTAssertFalse(reloaded.reading[0].cardIDs.contains(rows[0].id))
+    XCTAssertEqual(reloaded.entries.first, existing)
+    let backup = folder.appending(path: "copy.json")
+    try reloaded.save(to: backup)
+    XCTAssertEqual(try SheetData.parse(backup).backup?.reading, reloaded.reading)
+  }
+
+  @MainActor func testRenamePreservesLocationLinksReviewAndBook() throws {
+    let suite = "FolioTests." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let (article, rows) = try sample()
+    let store = Store(folder: folder, studyDefaults: defaults)
+    SourceLinks.remember(folder, for: "A", defaults: defaults)
+    try store.commit(
+      Library(entries: rows + [Entry(book: "Other", data: ["word": "stay"])], articles: [article]))
+    store.openBook("A")
+    store.reveal()
+    try store.answer(.good)
+    store.browse()
+    let original = store.entry(rows[0].id)
+    XCTAssertThrowsError(try store.renameBook("A", to: " other "))
+    XCTAssertThrowsError(try store.renameBook("A", to: "  "))
+    try store.renameBook("A", to: " Stories ")
+    let reopened = Store(folder: folder, studyDefaults: defaults)
+    XCTAssertEqual(reopened.scope, .book("Stories"))
+    XCTAssertEqual(reopened.article(article.id)?.book, "Stories")
+    XCTAssertEqual(reopened.article(article.id)?.marks, article.marks)
+    XCTAssertEqual(reopened.entry(rows[0].id)?.card, original?.card)
+    XCTAssertEqual(reopened.entry(rows[0].id)?["note"], "mine")
+    XCTAssertEqual(defaults.dictionary(forKey: SourceLinks.key)?["Stories"] as? String, folder.path)
+    XCTAssertNil(defaults.dictionary(forKey: SourceLinks.key)?["A"])
+    reopened.start()
+    XCTAssertEqual(reopened.current?.id, rows[1].id)
+  }
+
+  @MainActor func testNativeSelectionSnapsToWordBoundaries() throws {
+    let text = "🍃  It's in the air..."
+    let range = try XCTUnwrap(
+      ReadingText.wordRange((text as NSString).range(of: "n the a"), in: text))
+    XCTAssertEqual((text as NSString).substring(with: range), "in the air")
+    XCTAssertNil(ReadingText.wordRange((text as NSString).range(of: "..."), in: text))
+  }
+
+  @MainActor func testArticleOnlyBookAndRollback() throws {
+    var (a, _) = try sample()
+    a.marks = []
+    let s = Store(folder: folder)
+    try s.addArticles([a])
+    XCTAssertEqual(s.books, ["A"])
+    let backup = folder.appending(path: "reading.json")
+    try s.library.save(to: backup)
+    XCTAssertEqual(try SheetData.parse(backup).backup?.reading, [a])
+    XCTAssertThrowsError(try s.addArticles([a]))
+    let db = try LibraryDatabase(folder: folder)
+    a.id = UUID()
+    XCTAssertThrowsError(try db.save(a, adding: Entry(book: "A", data: ["word": "new"])))
+    XCTAssertTrue(try db.load().entries.isEmpty)
+    XCTAssertEqual(try db.load().reading.count, 1)
+  }
+
+  func testLocalCollectionWhenSupplied() throws {
+    let env = ProcessInfo.processInfo.environment
+    guard let fixture = env["FOLIO_READING_FIXTURE"], let source = env["FOLIO_READING_SOURCES"]
+    else { throw XCTSkip("Optional local collection") }
+    try FileManager.default.copyItem(
+      at: URL(fileURLWithPath: fixture), to: folder.appending(path: "Library.sqlite"))
+    let db = try LibraryDatabase(folder: folder)
+    let before = try db.load()
+    let book = try XCTUnwrap(before.entries.first?.book)
+    let sources = URL(fileURLWithPath: source, isDirectory: true)
+    let articles = try ReadingImport.linked(
+      book: book, entries: before.entries, folder: sources, excluding: [])
+    try db.addArticles(articles)
+    let after = try db.load()
+    let ids = Set(articles.flatMap(\.cardIDs))
+    let missing = before.entries.filter { $0.book == book && !ids.contains($0.id) }
+    print(
+      "Reading check: \(articles.count) articles, \(ids.count) linked cards, \(articles.flatMap(\.marks).count) marks, \(articles.flatMap(\.styles).filter { $0.image != nil }.count) images. Missing: \(missing.map(\.word))"
+    )
+    XCTAssertTrue(missing.isEmpty)
+    XCTAssertEqual(after.entries, before.entries)
+    XCTAssertEqual(after.notebook, before.notebook)
+    XCTAssertEqual(after.reading, articles)
+    let cards = Dictionary(uniqueKeysWithValues: after.entries.map { ($0.id, $0) })
+    for a in articles {
+      for m in a.marks {
+        let e = try XCTUnwrap(m.entryID.flatMap { cards[$0] })
+        XCTAssertEqual(a.string(m.range), e["example"].components(separatedBy: "**")[1])
+      }
+    }
+    let data = try JSONEncoder().encode(after)
+    XCTAssertEqual(try Library.decode(data).reading, articles)
+    XCTAssertTrue(
+      try ReadingImport.linked(
+        book: book, entries: before.entries, folder: sources, excluding: Set(articles.map(\.path))
+      ).isEmpty)
+  }
+}

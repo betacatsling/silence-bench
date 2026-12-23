@@ -31,26 +31,11 @@ struct Page: View {
         }
       }
       if revealed && (!e["meaning"].isEmpty || !e["definition"].isEmpty) {
-        VStack(alignment: .leading, spacing: 9) {
-          Label(
-            e["example"].isEmpty ? L("词书释义", "Book definition") : L("本句释义", "In this context"),
-            systemImage: "text.quote"
-          ).font(.headline)
-            .foregroundStyle(accent)
-          HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if !e["pos"].isEmpty {
-              Text(e["pos"]).italic().foregroundStyle(accent).font(
-                .system(size: 17, design: .serif))
-            }
-            Text(e["meaning"]).font(.system(size: 19, weight: .medium))
-          }
-          if !e["definition"].isEmpty {
-            Text(e["definition"]).font(.system(size: 16)).lineSpacing(4).foregroundStyle(.secondary)
-          }
-        }
+        ContextMeaning(e: e)
       }
+      let points = s.origins(e)
       if !e["example"].isEmpty || !e["scene"].isEmpty || !e["source"].isEmpty
-        || !e["translation"].isEmpty
+        || !e["translation"].isEmpty || !points.isEmpty
       {
         VStack(alignment: .leading, spacing: 13) {
           HStack {
@@ -59,6 +44,27 @@ struct Page: View {
               .callout.weight(.medium)
             ).foregroundStyle(.secondary)
             Spacer()
+            if !points.isEmpty {
+              if points.count == 1, let point = points.first {
+                Button {
+                  s.reading = point
+                } label: {
+                  Label(L("原文", "Read"), systemImage: "text.viewfinder").fixedSize()
+                }.buttonStyle(.plain).foregroundStyle(accent)
+              } else {
+                Menu(L("原文 \(points.count) 处", "Show in text · \(points.count)")) {
+                  ForEach(Array(points.enumerated()), id: \.offset) { index, point in
+                    if let a = s.article(point.articleID),
+                      let mark = a.marks.first(where: { $0.id == point.markID })
+                    {
+                      Button("\(index+1) · \(a.title)  \(a.scene(at:mark.range.location))") {
+                        s.reading = point
+                      }
+                    }
+                  }
+                }.fixedSize()
+              }
+            }
             if let original {
               Button {
                 NSWorkspace.shared.open(original)
@@ -103,5 +109,30 @@ struct Page: View {
         }
       }
     }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+struct ContextMeaning: View {
+  let e: Entry
+  var compact = false
+  var body: some View {
+    VStack(alignment: .leading, spacing: 9) {
+      Label(
+        e["example"].isEmpty ? L("词书释义", "Book definition") : L("本句释义", "In this context"),
+        systemImage: "text.quote"
+      ).font(.headline)
+        .foregroundStyle(accent)
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        if !e["pos"].isEmpty {
+          Text(e["pos"]).italic().foregroundStyle(accent).font(
+            .system(size: 17, design: .serif))
+        }
+        Text(e["meaning"]).font(.system(size: compact ? 17 : 19, weight: .medium))
+      }
+      if !e["definition"].isEmpty {
+        Text(e["definition"]).font(.system(size: compact ? 15 : 16)).lineSpacing(4).foregroundStyle(
+          .secondary)
+      }
+    }
   }
 }

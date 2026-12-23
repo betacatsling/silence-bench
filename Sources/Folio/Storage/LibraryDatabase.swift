@@ -7,7 +7,9 @@ final class LibraryDatabase {
   private let encoder = JSONEncoder()
   private let decoder = JSONDecoder()
   private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-  private static let version: Int32 = 1
+  private static let version: Int32 = 2
+  private static let articleTable =
+    "CREATE TABLE articles(id TEXT PRIMARY KEY NOT NULL, content BLOB NOT NULL)"
 
   init(folder: URL) throws {
     let files = FileManager.default
@@ -40,8 +42,14 @@ final class LibraryDatabase {
           CREATE TABLE entries(id TEXT PRIMARY KEY NOT NULL, content BLOB NOT NULL);
           CREATE TABLE ratings(term TEXT PRIMARY KEY NOT NULL, content BLOB NOT NULL);
           """)
+        try execute(Self.articleTable)
         try insert(initial)
-        try execute("PRAGMA user_version=1")
+        try execute("PRAGMA user_version=2")
+      }
+    case 1:
+      try transaction {
+        try execute(Self.articleTable)
+        try execute("PRAGMA user_version=2")
       }
     case Self.version: break
     default: throw Problem("Unsupported library version: \(version)")
@@ -62,13 +70,22 @@ final class LibraryDatabase {
       }
       library.mark(word.word, stars: word.stars)
     }
+    var articles = [ReadingArticle]()
+    try read("SELECT id, content FROM articles ORDER BY rowid", as: ReadingArticle.self) {
+      key, article in
+      guard key == article.id.uuidString else { throw Problem("Invalid article identifier") }
+      articles.append(article)
+    }
+    if !articles.isEmpty { library.articles = articles }
+    try library.validateReading()
     return library
   }
 
-  /// Bulk changes (import, restore, remove) replace both tables together.
+  /// Bulk changes (import, restore, remove) replace the whole library atomically.
   func replace(with library: Library) throws {
+    try library.validateReading()
     try transaction {
-      try execute("DELETE FROM entries; DELETE FROM ratings")
+      try execute("DELETE FROM entries; DELETE FROM ratings; DELETE FROM articles")
       try insert(library)
     }
   }
@@ -95,11 +112,36 @@ final class LibraryDatabase {
   }
 
   private func insert(_ library: Library) throws {
+    try insertArticles(library.reading)
     try statement("INSERT INTO entries VALUES(?1, ?2)") { stmt in
       for e in library.entries { try write(stmt, key: e.id.uuidString, value: e) }
     }
     try statement("INSERT INTO ratings VALUES(?1, ?2)") { stmt in
       for (term, word) in library.notebook ?? [:] { try write(stmt, key: term, value: word) }
+    }
+  }
+
+  private func insertArticles(_ articles: [ReadingArticle]) throws {
+    try statement("INSERT INTO articles VALUES(?1, ?2)") { stmt in
+      for article in articles { try write(stmt, key: article.id.uuidString, value: article) }
+    }
+  }
+
+  func addArticles(_ articles: [ReadingArticle]) throws {
+    try transaction { try insertArticles(articles) }
+  }
+
+  func save(_ article: ReadingArticle, adding card: Entry? = nil) throws {
+    try transaction {
+      if let card {
+        try statement("INSERT INTO entries VALUES(?1, ?2)") {
+          try write($0, key: card.id.uuidString, value: card)
+        }
+      }
+      try statement("UPDATE articles SET content=?2 WHERE id=?1") {
+        try write($0, key: article.id.uuidString, value: article)
+        guard sqlite3_changes(db) == 1 else { throw Problem("Article is missing") }
+      }
     }
   }
 

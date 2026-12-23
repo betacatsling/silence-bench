@@ -58,7 +58,10 @@ extension Store {
       do {
         let sheet = try await Task.detached(priority: .userInitiated) { try SheetData.parse(url) }
           .value
-        guard !sheet.rows.isEmpty || sheet.backup?.notebook?.isEmpty == false else {
+        guard
+          !sheet.rows.isEmpty || sheet.backup?.notebook?.isEmpty == false
+            || sheet.backup?.reading.isEmpty == false
+        else {
           throw Problem(L("没有可导入的词条。", "No entries to import."))
         }
         guard panel == nil else {

@@ -32,6 +32,8 @@ struct FolioApp: App {
       CommandGroup(replacing: .newItem) {
         Button(ShortcutAction.newWord.title) { store.new() }
           .keyboardShortcut(store.shortcuts[.newWord])
+        Button(L("导入文章…", "Import Articles…")) { store.chooseArticles() }
+          .disabled(store.importingBook || store.panel != nil)
         Button(L("导入独立词典…", "Import Dictionary…")) { store.addDictionary() }.disabled(
           store.indexing)
         Button(ShortcutAction.importBook.title) { store.choose() }
@@ -112,12 +114,19 @@ struct Browser: View {
 
   var body: some View {
     Group {
-      if s.studying { Session().id(s.runID) } else { library }
+      if let point = s.reading, let article = s.article(point.articleID) {
+        Reader(article: article)
+      } else if s.studying {
+        Session().id(s.runID)
+      } else {
+        library
+      }
     }
     .navigationTitle(appDisplayName)
     .sheet(item: $s.panel) { p in
       Group {
         switch p {
+        case .rename(let book): RenameBook(book: book)
         case .create(let e): NewWord(entry: e)
         case .load(let data): ImportView(data: data)
         case .catalog: Catalog()
@@ -280,9 +289,31 @@ struct Browser: View {
         ForEach(s.books, id: \.self) { b in
           row(.book(b), "book.closed.fill", .teal)
             .contextMenu {
+              Button(L("阅读文章", "Read articles")) { s.showReader(b) }
+              Button(L("导入文章…", "Import articles…")) { s.chooseArticles(b) }
               Button(L("学习这本词书", "Study This Book")) { s.openBook(b) }
+              Button(L("重命名词书…", "Rename Book…")) { s.panel = .rename(b) }.disabled(s.importingBook)
+              Divider()
               Button(L("移除词书…", "Remove Book…"), role: .destructive) { s.removingBook = b }
             }
+          if s.scope?.book == b {
+            let count = s.library.reading.filter { $0.book == b }.count
+            Button {
+              s.showReader(b)
+            } label: {
+              HStack(spacing: 8) {
+                Image(systemName: "book.pages").foregroundStyle(accent)
+                Text(L("阅读文章", "Read articles")).fontWeight(.medium)
+                Spacer()
+                if s.importingBook {
+                  ProgressView().controlSize(.small)
+                } else if count > 0 {
+                  Text("\(count)").font(.caption).foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+              }.padding(.leading, 10).contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(s.importingBook).accessibilityIdentifier("folio.read")
+          }
           if let gs = s.groups[b], s.scope?.book == b {
             ForEach(gs, id: \.self) { g in
               HStack(spacing: 8) {

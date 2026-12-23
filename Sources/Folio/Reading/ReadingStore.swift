@@ -1,0 +1,124 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ReadingPoint: Hashable {
+  var articleID: UUID
+  var markID: UUID?
+}
+
+extension Store {
+  func article(_ id: UUID) -> ReadingArticle? {
+    library.reading.first { $0.id == id }
+  }
+
+  func origins(_ entry: Entry) -> [ReadingPoint] {
+    library.reading.filter { $0.book == entry.book }.flatMap { article in
+      article.marks.filter { $0.entryID == entry.id }.map {
+        ReadingPoint(articleID: article.id, markID: $0.id)
+      }
+    }
+  }
+
+  func showReader(_ book: String) {
+    let articles = library.reading.filter { $0.book == book }
+    if let first = articles.first {
+      let last = UserDefaults.standard.string(forKey: "reading.\(book)")
+      let article = articles.first { $0.id.uuidString == last } ?? first
+      reading = ReadingPoint(articleID: article.id)
+    } else if library.entries.contains(where: { $0.book == book && !$0["原文路径"].isEmpty }) {
+      linkSources(book)
+    } else {
+      chooseArticles(book)
+    }
+  }
+
+  func linkSources(_ book: String) {
+    guard !importingBook else { return }
+    let folders = UserDefaults.standard.dictionary(forKey: SourceLinks.key) as? [String: String]
+    let folder: URL
+    if let path = folders?[book], FileManager.default.fileExists(atPath: path) {
+      folder = URL(fileURLWithPath: path, isDirectory: true)
+    } else {
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = false
+      panel.canChooseDirectories = true
+      panel.message = L(
+        "选择导入词书时的文件夹，用它定位原文。", "Select the original vocabulary folder to locate sources.")
+      guard panel.runModal() == .OK, let url = panel.url else { return }
+      folder = url
+    }
+    let existing = Set(library.reading.filter { $0.book == book }.map(\.path))
+    let entries = library.entries.filter { $0.book == book }
+    importReading {
+      try ReadingImport.linked(book: book, entries: entries, folder: folder, excluding: existing)
+    }
+  }
+
+  func chooseArticles(_ book: String? = nil) {
+    guard !importingBook else { return }
+    let name = book ?? scope?.book ?? L("我的阅读", "Reading")
+    let picker = NSOpenPanel()
+    picker.allowsMultipleSelection = true
+    picker.allowedContentTypes = ["md", "markdown", "txt"].compactMap {
+      UTType(filenameExtension: $0)
+    }
+    picker.message = L(
+      "将文章导入「\(name)」 · Markdown 或 UTF-8 文本", "Import Markdown or UTF-8 text into “\(name)”")
+    guard picker.runModal() == .OK else { return }
+    let urls = picker.urls
+    importReading {
+      try urls.map { try ReadingImport.parse(file: $0, book: name) }
+    }
+  }
+
+  private func importReading(_ build: @escaping @Sendable () throws -> [ReadingArticle]) {
+    importingBook = true
+    Task {
+      defer { importingBook = false }
+      do {
+        let result = try await Task.detached(priority: .userInitiated, operation: build).value
+        let fresh = result.filter { a in
+          !library.reading.contains {
+            $0.book == a.book && $0.title == a.title && $0.text == a.text && $0.path == a.path
+          }
+        }
+        guard let first = fresh.first else {
+          throw Problem(L("没有新的文章。", "No new articles."))
+        }
+        try addArticles(fresh)
+        if !studying && scope?.book != first.book { scope = .book(first.book) }
+        reading = ReadingPoint(articleID: first.id)
+      } catch { self.error = error.localizedDescription }
+    }
+  }
+
+  /// A click is only a lookup. The explicit add action records the location and
+  /// the study card in one transaction. Never merge ambiguous senses by spelling.
+  func highlight(in id: UUID, mark: ReadingMark) throws {
+    guard var a = article(id) else { throw Problem(L("找不到原文。", "Article not found.")) }
+    if let existing = a.marks.first(where: { $0.range == mark.range }) {
+      reading = ReadingPoint(articleID: id, markID: existing.id)
+      return
+    }
+    guard mark.range.location >= 0, mark.range.location < a.text.utf16.count,
+      mark.range.length > 0, mark.range.length <= a.text.utf16.count - mark.range.location,
+      Range(mark.range, in: a.text) != nil, a.string(mark.range) == mark.word
+    else { throw Problem("Invalid selection") }
+    var updated = mark
+    let key = mark.word.normal
+    let matches = library.entries.filter { $0.book == a.book && $0.word.normal == key }
+    let card = matches.count == 1 ? matches[0] : a.entry(for: mark)
+    updated.entryID = card.id
+    a.marks.append(updated)
+    a.sortMarks()
+    try saveReading(a, adding: matches.count == 1 ? nil : card)
+    reading = ReadingPoint(articleID: id, markID: mark.id)
+  }
+
+  func unmark(in id: UUID, mark: ReadingMark) throws {
+    guard var a = article(id) else { return }
+    a.marks.removeAll { $0.id == mark.id }
+    try saveReading(a)
+    reading = ReadingPoint(articleID: id)
+  }
+}

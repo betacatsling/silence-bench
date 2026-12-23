@@ -7,7 +7,14 @@ final class Store: NSObject, ObservableObject {
   let folder: URL
   private var database: LibraryDatabase?
   private var index = LibraryIndex(entries: [])
-  var books: [String] { index.books }
+  var books: [String] {
+    var result = index.books
+    for article in library.reading where !result.contains(article.book) {
+      result.append(article.book)
+    }
+    return result
+  }
+  @Published var reading: ReadingPoint?
   var groups: [String: [String]] { index.groups }
   var nextDue: Date? { index.nextDue }
   func count(_ scope: Scope) -> Int {
@@ -68,10 +75,11 @@ final class Store: NSObject, ObservableObject {
   var canUndoAnswer: Bool { previous != nil }
   var position: Int { stream?.position ?? 0 }
   var canStart: Bool {
-    !studying && panel == nil && !importingBook
+    !studying && reading == nil && panel == nil && !importingBook
       && (scope == .notebook ? !marked.isEmpty : !visible.isEmpty)
   }
   var selectedWord: String? {
+    if reading != nil { return nil }
     if !studying && scope == .notebook {
       return notebookSelection.flatMap { library.notebook?[$0]?.word }
     }
@@ -107,6 +115,7 @@ final class Store: NSObject, ObservableObject {
     return bookTitle
   }
   func browse() {
+    reading = nil
     if studying { remember(active: false) }
     if let e = current {
       if practice != nil { notebookSelection = e.word.normal } else { selection = e.id }
@@ -119,6 +128,7 @@ final class Store: NSObject, ObservableObject {
     refresh()
   }
   func openBook(_ b: String, group: String? = nil) {
+    reading = nil
     if studying { browse() }
     query = ""
     scope = group.map { .group(b, $0) } ?? .book(b)
@@ -211,10 +221,19 @@ final class Store: NSObject, ObservableObject {
   func commit(_ next: Library) throws {
     try writableDatabase().replace(with: next)
     if studying { browse() }
+    if let point = reading, !next.reading.contains(where: { $0.id == point.articleID }) {
+      reading = nil
+    }
     now = Date()
     library = next
     index = LibraryIndex(entries: next.entries, now: now)
-    if let scope, scope.book != nil, count(scope) == 0 { self.scope = .all } else { refresh() }
+    if let scope, let book = scope.book, count(scope) == 0,
+      !books.contains(book) || scope != .book(book)
+    {
+      self.scope = .all
+    } else {
+      refresh()
+    }
   }
 
   func put(_ entry: Entry) throws {
@@ -227,6 +246,7 @@ final class Store: NSObject, ObservableObject {
     let old = library.entries[i]
     if old.book != entry.book || old["group"] != entry["group"] {
       var next = library
+      if old.book != entry.book { next.detachMarks(for: old) }
       next.entries[i] = entry
       try commit(next)
       return
@@ -252,23 +272,96 @@ final class Store: NSObject, ObservableObject {
     try put(entry)
   }
 
+  func entry(_ id: UUID) -> Entry? { index[id].map { library.entries[$0] } }
+
+  func addArticles(_ incoming: [ReadingArticle]) throws {
+    guard !incoming.isEmpty else { return }
+    let cards = Dictionary(uniqueKeysWithValues: library.entries.map { ($0.id, $0.book) })
+    for article in incoming { try article.validate(cards: cards) }
+    try writableDatabase().addArticles(incoming)
+    objectWillChange.send()
+    library.articles = library.reading + incoming
+  }
+
+  func saveReading(_ article: ReadingArticle, adding card: Entry? = nil) throws {
+    guard let i = library.reading.firstIndex(where: { $0.id == article.id }),
+      article.book == library.reading[i].book, article.text == library.reading[i].text
+    else { throw Problem(L("原文章已变更。", "The article has changed.")) }
+    var cards = Dictionary(uniqueKeysWithValues: library.entries.map { ($0.id, $0.book) })
+    if let card { cards[card.id] = card.book }
+    try article.validate(cards: cards)
+    try writableDatabase().save(article, adding: card)
+    objectWillChange.send()
+    library.articles?[i] = article
+    if let card {
+      library.entries.append(card)
+      index = LibraryIndex(entries: library.entries, now: now)
+      if !studying { refresh() }
+    }
+  }
+
   func star(_ e: Entry) {
     guard practice == nil, let i = index[e.id] else { return }
     var x = library.entries[i]
     x["star"] = x.starred ? "0" : "1"
     do { try put(x) } catch { self.error = error.localizedDescription }
   }
+  func renameBook(_ book: String, to input: String) throws {
+    let name = input.clean
+    guard !name.isEmpty, books.contains(book), !studying, !importingBook else {
+      throw Problem(L("无法重命名这本词书。", "Unable to rename this book."))
+    }
+    guard name != book else { return }
+    guard !books.contains(where: { $0 != book && $0.normal == name.normal }) else {
+      throw Problem(L("已经有同名词书，请换一个名称。", "A book with this name already exists."))
+    }
+    func renamed(_ scope: Scope) -> Scope {
+      guard scope.book == book else { return scope }
+      if case .group(_, let group) = scope { return .group(name, group) }
+      return .book(name)
+    }
+    var next = library
+    for i in next.entries.indices where next.entries[i].book == book { next.entries[i].book = name }
+    for i in next.reading.indices where next.reading[i].book == book {
+      next.articles?[i].book = name
+    }
+    let prior = scope.map(renamed)
+    let selected = selection
+    let search = query
+    try commit(next)
+    scope = prior
+    query = search
+    if let selected, visible.contains(where: { $0.id == selected }) { selection = selected }
+    if let old = location, old.scope.book == book {
+      let updated = StudyLocation(
+        scope: renamed(old.scope), query: old.query, filter: old.filter,
+        id: old.id, notebookWord: old.notebookWord, active: old.active)
+      location = updated
+      studyDefaults?.set(try? JSONEncoder().encode(updated), forKey: "studyLocation")
+    }
+    guard let defaults = studyDefaults else { return }
+    if defaults.string(forKey: "studyBook") == book { defaults.set(name, forKey: "studyBook") }
+    var paths = defaults.dictionary(forKey: SourceLinks.key) as? [String: String] ?? [:]
+    let previousFolder = paths.removeValue(forKey: book)
+    paths[name] = previousFolder
+    defaults.set(paths, forKey: SourceLinks.key)
+    defaults.set(defaults.string(forKey: "reading.\(book)"), forKey: "reading.\(name)")
+    defaults.removeObject(forKey: "reading.\(book)")
+  }
+
   func removeBook(_ b: String) {
     do {
       try library.save(to: folder.appending(path: "BeforeRemoval-\(UUID()).json"))
       var lib = library
       lib.entries.removeAll { $0.book == b }
+      lib.articles?.removeAll { $0.book == b }
       try commit(lib)
     } catch { self.error = error.localizedDescription }
   }
   func remove(_ e: Entry) {
     do {
       var lib = library
+      lib.detachMarks(for: e)
       lib.entries.removeAll { $0.id == e.id }
       try commit(lib)
     } catch {

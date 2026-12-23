@@ -3,6 +3,7 @@ import SwiftUI
 struct ReferencePane: View {
   let word: String
   let scroll: ScrollViewProxy
+  var showsHeadword = true
 
   private enum Anchor: Hashable {
     case top
@@ -43,7 +44,7 @@ struct ReferencePane: View {
           Label(L("返回「\(word)」", "Back to “\(word)”"), systemImage: "chevron.left")
         }.buttonStyle(.plain).foregroundStyle(accent)
       }
-      heading
+      if showsHeadword || !term.isEmpty { heading }
       if busy {
         ProgressView().controlSize(.small)
       } else if !hits.isEmpty {

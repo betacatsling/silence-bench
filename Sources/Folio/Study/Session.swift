@@ -75,6 +75,13 @@ struct Session: View {
           .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
           .frame(height: 32).contentShape(Rectangle())
       }.buttonStyle(.plain).help(ShortcutAction.library.title)
+      if !s.revealed, let point = s.origins(e).first {
+        Button {
+          s.reading = point
+        } label: {
+          Label(L("回到原句", "Show in article"), systemImage: "text.viewfinder")
+        }.buttonStyle(.plain).foregroundStyle(accent)
+      }
       Spacer()
       if s.indexing { ProgressView().controlSize(.small) }
       HStack(spacing: 4) {

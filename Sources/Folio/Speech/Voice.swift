@@ -85,6 +85,7 @@ private actor SpeechEngine {
 struct SpokenExample: View {
   let text: String
   var centered = false
+  var compact = false
 
   private var sentence: Text {
     text.components(separatedBy: "**").enumerated().reduce(Text("")) { result, part in
@@ -96,7 +97,7 @@ struct SpokenExample: View {
 
   var body: some View {
     // Leave room for a native button at the end of the last line, even when text wraps.
-    sentence.font(.system(size: centered ? 27 : 21, design: .serif))
+    sentence.font(.system(size: centered ? 27 : compact ? 18 : 21, design: .serif))
       .multilineTextAlignment(centered ? .center : .leading)
       .lineSpacing(centered ? 6 : 5).textSelection(.enabled)
       .fixedSize(horizontal: false, vertical: true)
