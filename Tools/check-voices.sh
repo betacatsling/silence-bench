@@ -1,7 +1,8 @@
 #!/bin/zsh
 set -eu
 cd "${0:a:h}/.."
-app=${1:-"$PWD/.build/词页.app"}
+name=$(plutil -extract CFBundleDisplayName raw Info.plist)
+app=${1:-"$PWD/.build/$name.app"}
 app=${app:a}
 temp=$(mktemp -d)
 trap 'rm "$temp"/voice*.wav(N); rmdir "$temp"' EXIT

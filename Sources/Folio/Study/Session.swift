@@ -7,8 +7,24 @@ struct Session: View {
   @AppStorage("showProgress") var showProgress = true
   @AppStorage("showExample") var showExample = true
   @LocalState var message = ""
-  private var choices: [(label: String, grade: Rating)] {
-    [(L("不认识", "Missed"), .again), (L("认识", "Got it"), .good)]
+
+  private func handleKey(_ event: NSEvent) -> Bool {
+    guard s.studying, s.current != nil, s.panel == nil, s.error == nil,
+      s.removing == nil, s.removingBook == nil,
+      let key = KeyboardShortcut(event: event),
+      let action = s.shortcuts.studyAction(for: key, revealed: shown)
+    else { return false }
+    if !event.isARepeat { perform(action) }
+    return true
+  }
+
+  private func perform(_ action: ShortcutAction) {
+    switch action {
+    case .reveal: shown = true
+    case .missed: rate(.again)
+    case .known: rate(.good)
+    default: s.performWordAction(action)
+    }
   }
   func next() {
     shown = false
@@ -16,7 +32,7 @@ struct Session: View {
     message = ""
   }
   func rate(_ grade: Rating) {
-    guard let e = s.current else { return }
+    guard shown, let e = s.current else { return }
     do {
       try s.put(StudyPlan.review(e, grade: grade, at: Date()))
       next()
@@ -58,7 +74,7 @@ struct Session: View {
               Label(L("资料库", "Library"), systemImage: "chevron.left")
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
                 .frame(height: 32).contentShape(Rectangle())
-            }.buttonStyle(.plain).help(L("浏览词书与词条 ⌘L", "Library ⌘L"))
+            }.buttonStyle(.plain).help(s.shortcuts.help(.library))
             Spacer()
             if s.indexing { ProgressView().controlSize(.small) }
             HStack(spacing: 4) {
@@ -84,6 +100,7 @@ struct Session: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Color(nsColor: .textBackgroundColor))
+    .background { WindowKeyHandler(handle: handleKey) }
     .onChange(of: s.position) { s.voicePlayer.stop() }
     .onDisappear { s.voicePlayer.stop() }
     .onExitCommand { if shown { shown = false } else { s.browse() } }
@@ -133,30 +150,36 @@ struct Session: View {
       }.frame(maxWidth: .infinity)
     }.frame(maxWidth: 1360)
   }
+  private func shortcutLabel(_ action: ShortcutAction) -> some View {
+    HStack(spacing: 9) {
+      Text(action.title)
+      if let key = s.shortcuts[action] {
+        Text(key.displayName)
+          .font(.system(size: 13, weight: .medium))
+          .padding(.horizontal, 5).frame(minWidth: 23, minHeight: 21)
+          .background(.foreground.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
+          .accessibilityHidden(true)
+      }
+    }.lineLimit(1).minimumScaleFactor(0.78)
+  }
+
   @ViewBuilder func actions(_ e: Entry) -> some View {
     if !shown {
       Button {
-        shown = true
+        perform(.reveal)
       } label: {
-        Text(L("看释义", "Reveal")).font(.system(size: 17, weight: .semibold)).frame(
+        shortcutLabel(.reveal).font(.system(size: 17, weight: .semibold)).frame(
           width: 214, height: 48)
-      }.keyboardShortcut(.space, modifiers: []).buttonStyle(PrimaryActionStyle()).help(
-        L("按空格查看答案", "Press Space to reveal the answer"))
+      }.buttonStyle(PrimaryActionStyle()).help(s.shortcuts.help(.reveal, studying: true))
     } else {
       HStack(spacing: 12) {
-        ForEach(choices.indices, id: \.self) { i in
-          let choice = choices[i]
-          let time = interval(e, choice.grade)
-          Button(choice.label) { rate(choice.grade) }
-            .buttonStyle(RecallButtonStyle(remembered: choice.grade == .good))
-            .keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: [])
-            .help(
-              L(
-                "\(choice.label) · \(time)后复习（\(i+1)）",
-                "\(choice.label) · Review in \(time) (\(i+1))")
-            )
-            .accessibilityLabel(
-              L("\(choice.label)，\(time)后复习", "\(choice.label), review in \(time)"))
+        ForEach([ShortcutAction.missed, .known], id: \.self) { action in
+          let time = interval(e, action == .known ? .good : .again)
+          let description = L("\(action.title)，\(time)后复习", "\(action.title), review in \(time)")
+          Button(action.title) { perform(action) }
+            .buttonStyle(RecallButtonStyle(remembered: action == .known))
+            .help(description)
+            .accessibilityLabel(description)
         }
       }
     }

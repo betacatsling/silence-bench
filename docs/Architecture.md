@@ -1,4 +1,4 @@
-# 词页的代码结构
+# silence bench 空椅默录 的代码结构
 
 主程序使用 Swift 6。SwiftPM 单独编译第三方 FSRS 模块，保留其 Swift 5 语言模式。
 

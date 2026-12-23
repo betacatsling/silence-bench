@@ -71,7 +71,9 @@ extension Store {
   func export(backup: Bool) {
     let p = NSSavePanel()
     p.nameFieldStringValue =
-      backup ? L("词页备份.json", "Folio Backup.json") : (scope?.title ?? "单词") + ".csv"
+      backup
+      ? appDisplayName + L(" 备份.json", " Backup.json")
+      : (scope?.title ?? "单词") + ".csv"
     if p.runModal() == .OK, let u = p.url {
       do {
         if backup {

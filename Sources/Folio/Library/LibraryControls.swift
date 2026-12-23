@@ -55,7 +55,7 @@ struct ListHeading: View {
             .secondary)
         }.help(s.scope?.title ?? "")
         Spacer(minLength: 0)
-        IconAction(symbol: "magnifyingglass", title: L("搜索 ⌘F", "Search ⌘F")) { searching = true }
+        IconAction(symbol: "magnifyingglass", title: s.shortcuts.help(.search)) { searching = true }
           .controlSurface()
       }
     }.frame(height: 54).padding(.horizontal, 16)
@@ -63,7 +63,7 @@ struct ListHeading: View {
         Button("") {
           searching = true
           focused = true
-        }.keyboardShortcut("f").opacity(0)
+        }.keyboardShortcut(s.shortcuts[.search]).opacity(0)
       )
       .onChange(of: s.scope) { searching = false }
   }
@@ -73,22 +73,21 @@ struct DetailControls: View {
   @EnvironmentObject var s: Store
   var body: some View {
     HStack(spacing: 10) {
-      IconAction(symbol: "square.and.pencil", title: L("新建单词 ⌘N", "New word ⌘N")) { s.new() }
+      IconAction(symbol: "square.and.pencil", title: s.shortcuts.help(.newWord)) { s.new() }
         .controlSurface()
       Spacer()
       if let e = s.current {
         HStack(spacing: 2) {
-          IconAction(symbol: "speaker.wave.2", title: L("朗读单词 ⌘R", "Read word ⌘R")) {
-            s.speak(e.word)
+          IconAction(symbol: "speaker.wave.2", title: s.shortcuts.help(.readWord)) {
+            s.performWordAction(.readWord)
           }
           if !e["example"].isEmpty {
-            IconAction(symbol: "text.bubble", title: L("朗读例句 ⇧⌘R", "Read example ⇧⌘R")) {
-              s.speak(e["example"])
+            IconAction(symbol: "text.bubble", title: s.shortcuts.help(.readExample)) {
+              s.performWordAction(.readExample)
             }
           }
-          IconAction(symbol: "doc.on.doc", title: L("复制单词", "Copy word")) {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(e.word, forType: .string)
+          IconAction(symbol: "doc.on.doc", title: s.shortcuts.help(.copyWord)) {
+            s.performWordAction(.copyWord)
           }
         }.padding(.horizontal, 4).controlSurface()
       }

@@ -91,6 +91,8 @@ struct Preferences: View {
         .tabItem { Label(L("发音", "Audio"), systemImage: "waveform") }.tag(1)
       DictionaryPreferences()
         .tabItem { Label(L("词典", "Dictionaries"), systemImage: "character.book.closed") }.tag(2)
+      ShortcutPreferences()
+        .tabItem { Label(L("快捷键", "Shortcuts"), systemImage: "keyboard") }.tag(3)
     }.frame(width: 490, height: 396)
   }
 }

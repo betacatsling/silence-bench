@@ -9,12 +9,19 @@ if [[ -n "$voices" && "$voices" != --voices ]]; then echo 'Unknown build option'
 if [[ "$voices" == --voices && ( ! -e Vendor/Speech/voices/US/model.onnx || ! -e Vendor/Speech/voices/GB/model.onnx || ! -e Vendor/Speech/lib/libsherpa-onnx-c-api.dylib || ! -e Vendor/Speech/c-api.h ) ]]; then
   python3 Tools/fetch_voices.py
 fi
-swift build -c "$cfg" -j 4
+# Keep the SDK distinct from the deployment target. Swift Build can otherwise
+# stamp both as 15.0, which makes macOS use legacy prominent buttons.
+minimum=$(plutil -extract LSMinimumSystemVersion raw Info.plist)
+sdk=$(xcrun --sdk macosx --show-sdk-version)
+swift build -c "$cfg" -j 4 \
+  -Xlinker -platform_version -Xlinker macos -Xlinker "$minimum" -Xlinker "$sdk"
 bin=$(swift build -c "$cfg" --show-bin-path)
-app=".build/词页.app"
+name=$(plutil -extract CFBundleDisplayName raw Info.plist)
+app=".build/$name.app"
 stage=$(mktemp -d .build/folio.XXXXXXXX)
 trap 'if [[ -d "$stage" ]]; then /usr/bin/find "$stage" -depth -delete; fi' EXIT
-contents="$stage/词页.app/Contents"
+bundle="$stage/$name.app"
+contents="$bundle/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 cp "$bin/Folio" "$contents/MacOS/"
 if [[ "$cfg" == release ]]; then strip -S "$contents/MacOS/Folio"; fi
@@ -51,8 +58,8 @@ if [[ "$voices" == --voices ]]; then
     -Wl,-rpath,@executable_path/../Frameworks -o "$contents/MacOS/Pronounce"
   codesign --force --sign - "$contents/MacOS/Pronounce"
 fi
-codesign --force --sign - "$stage/词页.app"
-codesign --verify --deep --strict "$stage/词页.app"
+codesign --force --sign - "$bundle"
+codesign --verify --deep --strict "$bundle"
 if [[ -e "$app" ]]; then mv "$app" "$stage/previous.app"; fi
-mv "$stage/词页.app" "$app"
+mv "$bundle" "$app"
 echo "$PWD/$app"

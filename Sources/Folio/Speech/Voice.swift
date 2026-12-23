@@ -107,6 +107,15 @@ struct VoiceButton: View {
   let sentence: Bool
   var body: some View {
     let label = code == "US" ? L("美式发音", "American English") : L("英式发音", "British English")
+    let help =
+      if sentence {
+        s.shortcuts.help(.readExample, title: label, studying: s.studying)
+          + L(" · 右键切换口音", " · Right-click for accents")
+      } else if code == s.accentCode, text == s.current?.word {
+        s.shortcuts.help(.readWord, title: label, studying: s.studying)
+      } else {
+        label
+      }
     Button {
       s.speak(text, accent: code)
     } label: {
@@ -117,7 +126,6 @@ struct VoiceButton: View {
         Image(systemName: voice.preparing == code + "|" + text ? "waveform" : "speaker.wave.2.fill")
           .font(.system(size: 13, weight: .medium)).frame(width: 17)
       }.foregroundStyle(accent).frame(minHeight: 24).contentShape(Rectangle())
-    }.buttonStyle(.plain).accessibilityLabel(label).help(
-      sentence ? label + L(" · 右键切换口音", " · Right-click for accents") : label)
+    }.buttonStyle(.plain).accessibilityLabel(label).help(help)
   }
 }

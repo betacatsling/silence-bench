@@ -1,28 +1,34 @@
 import SwiftUI
 
-struct RecallButtonStyle: ButtonStyle {
+struct RecallButtonStyle: PrimitiveButtonStyle {
   let remembered: Bool
-  @Environment(\.colorSchemeContrast) private var contrast
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @LocalState private var hovering = false
 
   func makeBody(configuration: Configuration) -> some View {
-    let pressed = configuration.isPressed
-    let tint = remembered ? accent : Color.primary
-    let opacity = remembered ? 0.105 : 0.055
-    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-
-    configuration.label
-      .font(.system(size: 16, weight: .medium))
-      .foregroundStyle(remembered && contrast != .increased ? accent : Color.primary)
-      .frame(width: 146, height: 44)
-      .background(tint.opacity(opacity + (pressed ? 0.10 : hovering ? 0.055 : 0)), in: shape)
-      .overlay {
-        if contrast == .increased { shape.strokeBorder(Color.primary.opacity(0.5)) }
+    let button = Button(role: configuration.role, action: configuration.trigger) {
+      HStack(spacing: 6) {
+        Image(systemName: remembered ? "checkmark.circle" : "questionmark.circle")
+          .font(.system(size: 16, weight: .medium, design: .rounded))
+          .frame(width: 17, height: 20)
+          .accessibilityHidden(true)
+        configuration.label.font(.system(size: 15, weight: .medium))
       }
-      .contentShape(shape)
-      .onHover { hovering = $0 }
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: pressed)
+      .fixedSize()
+      .frame(minWidth: 61, minHeight: 26)
+    }
+    Group {
+      if #available(macOS 26.0, *) {
+        if remembered {
+          button.buttonStyle(.glassProminent).tint(launchTint)
+        } else {
+          button.buttonStyle(.glass).tint(nil as Color?).foregroundStyle(.primary.opacity(0.84))
+        }
+      } else if remembered {
+        button.buttonStyle(.borderedProminent).tint(launchTint)
+      } else {
+        button.buttonStyle(.bordered)
+      }
+    }
+    .buttonBorderShape(.capsule)
+    .controlSize(.extraLarge)
   }
 }

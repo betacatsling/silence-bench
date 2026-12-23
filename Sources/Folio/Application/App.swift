@@ -1,5 +1,9 @@
 import SwiftUI
 
+let appDisplayName =
+  Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+  ?? "silence bench 空椅默录"
+
 @main
 struct FolioApp: App {
   @StateObject private var store = Store()
@@ -7,7 +11,7 @@ struct FolioApp: App {
   @AppStorage("appearance") var appearance = "system"
   var scheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
   var body: some Scene {
-    Window("词页", id: "main") {
+    Window(appDisplayName, id: "main") {
       Browser().environmentObject(store).environmentObject(updates)
         .frame(minWidth: 920, minHeight: 590)
         .onAppear { NSApp.servicesProvider = store; updates.start(store) }
@@ -25,17 +29,17 @@ struct FolioApp: App {
           .disabled(updates.phase.busy || (updates.phase.actionable && !store.canRestart))
       }
       CommandGroup(replacing: .newItem) {
-        Button(L("新建单词", "New Word")) { store.new() }.keyboardShortcut("n")
+        Button(ShortcutAction.newWord.title) { store.new() }
+          .keyboardShortcut(store.shortcuts[.newWord])
         Button(L("导入独立词典…", "Import Dictionary…")) { store.addDictionary() }.disabled(
           store.indexing)
-        Button(L("导入词书…", "Import Book…")) { store.choose() }.keyboardShortcut("i").disabled(
-          store.importingBook)
-        Button(L("浏览内置词书…", "Browse Built-in Books…")) { store.panel = .catalog }.keyboardShortcut(
-          "b", modifiers: [.command, .shift])
+        Button(ShortcutAction.importBook.title) { store.choose() }
+          .keyboardShortcut(store.shortcuts[.importBook]).disabled(store.importingBook)
+        Button(ShortcutAction.catalog.title) { store.panel = .catalog }
+          .keyboardShortcut(store.shortcuts[.catalog])
         Divider()
-        Button(L("导出当前列表为 CSV…", "Export List as CSV…")) { store.export(backup: false) }
-          .keyboardShortcut(
-            "e", modifiers: [.shift, .command])
+        Button(ShortcutAction.exportList.title) { store.export(backup: false) }
+          .keyboardShortcut(store.shortcuts[.exportList])
         Button(L("备份所有词书与进度…", "Back Up Library and Progress…")) { store.export(backup: true) }
         Button(L("在访达中显示数据", "Show Data in Finder")) {
           NSWorkspace.shared.activateFileViewerSelecting([Library.file])
@@ -43,19 +47,17 @@ struct FolioApp: App {
       }
       CommandMenu(L("学习", "Study")) {
         Menu(L("切换词书", "Switch Book")) { BookOptions().environmentObject(store) }
-        Button(L("词书与词条", "Library")) { store.browse() }.keyboardShortcut("l")
-        Button(L("开始学习", "Start Studying")) { store.start() }.keyboardShortcut(.return).disabled(
-          store.scope == .notebook)
+        Button(ShortcutAction.library.title) { store.browse() }
+          .keyboardShortcut(store.shortcuts[.library])
+        Button(ShortcutAction.start.title) { store.start() }
+          .keyboardShortcut(store.shortcuts[.start]).disabled(store.scope == .notebook)
         Divider()
         Group {
-          Button(L("朗读单词", "Read Word")) { if let e = store.current { store.speak(e.word) } }
-            .keyboardShortcut("r")
-          Button(L("朗读例句", "Read Example")) {
-            if let e = store.current { store.speak(e["example"]) }
+          ForEach(ShortcutAction.word, id: \.self) { action in
+            Button(action.title) { store.performWordAction(action) }
+              .keyboardShortcut(store.shortcuts.menuKey(action))
+              .disabled(action == .readExample && store.current?["example"].isEmpty == true)
           }
-          .keyboardShortcut("r", modifiers: [.command, .shift])
-          Button(L("切换收藏", "Toggle Bookmark")) { if let e = store.current { store.star(e) } }
-            .keyboardShortcut("d")
           Button(L("删除单词…", "Delete Word…")) { store.removing = store.current }.keyboardShortcut(
             .delete
           ).disabled(
@@ -96,7 +98,9 @@ struct BookmarkControl: View {
         .foregroundStyle(entry.starred ? Color.indigo : Color.secondary)
         .symbolEffect(.bounce, value: entry.starred)
         .frame(width: 32, height: 32).contentShape(Rectangle())
-    }.buttonStyle(.plain).help(title + " ⌘D").accessibilityLabel(title)
+    }.buttonStyle(.plain)
+      .help(s.shortcuts.help(.bookmark, title: title, studying: s.studying))
+      .accessibilityLabel(title)
       .accessibilityIdentifier("folio.bookmark")
   }
 }
@@ -109,7 +113,7 @@ struct Browser: View {
     Group {
       if s.studying { Session().id(s.runID) } else { library }
     }
-    .navigationTitle("")
+    .navigationTitle(appDisplayName)
     .sheet(item: $s.panel) { p in
       Group {
         switch p {
@@ -119,7 +123,7 @@ struct Browser: View {
         }
       }.environmentObject(s)
     }
-    .alert("词页", isPresented: Binding(get: { s.error != nil }, set: { if !$0 { s.error = nil } })) {
+    .alert(appDisplayName, isPresented: Binding(get: { s.error != nil }, set: { if !$0 { s.error = nil } })) {
       Button(L("好", "OK"), role: .cancel) {}
     } message: {
       Text(s.error ?? "")
@@ -269,6 +273,7 @@ struct Browser: View {
             ).font(
               .headline)
           }.buttonStyle(PrimaryActionStyle())
+            .help(s.shortcuts.help(.start))
             .disabled(s.visible.isEmpty).padding(.horizontal, 14).padding(.vertical, 10)
         }
       }
@@ -279,14 +284,14 @@ struct Browser: View {
             s.panel = .catalog
           } label: {
             Label(L("内置词书", "Built-in Books"), systemImage: "books.vertical")
-          }
+          }.help(s.shortcuts.help(.catalog))
           Button {
             s.choose()
           } label: {
             Label(
               s.importingBook ? L("正在读取…", "Reading…") : L("导入词书…", "Import Book…"),
               systemImage: "square.and.arrow.down")
-          }
+          }.help(s.shortcuts.help(.importBook))
           Button {
             s.addDictionary()
           } label: {

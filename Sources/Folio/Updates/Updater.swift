@@ -96,8 +96,10 @@ final class UpdateController: NSObject, ObservableObject {
 
   var help: String {
     if case .failed(let message) = phase { return message }
-    if phase.actionable { return L("更新后会自动重新打开词页", "Folio will restart after updating.") }
-    return "Folio \(Self.version)"
+    if phase.actionable {
+      return L("更新后会自动重新打开 \(appDisplayName)", "\(appDisplayName) will restart after updating.")
+    }
+    return "\(appDisplayName) \(Self.version)"
   }
 }
 

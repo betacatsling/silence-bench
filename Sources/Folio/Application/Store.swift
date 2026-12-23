@@ -56,6 +56,9 @@ final class Store: NSObject, ObservableObject {
   @Published var runID = UUID()
   @Published var queue = [UUID]()
   @Published var position = 0
+  @Published var shortcuts = Shortcuts.load() {
+    didSet { shortcuts.save() }
+  }
   @Published var settingsTab = 0
   @Published var dictionaries = DictionaryOrder.load() {
     didSet { UserDefaults.standard.set(dictionaries, forKey: DictionaryOrder.key) }
@@ -238,7 +241,9 @@ final class Store: NSObject, ObservableObject {
   ) {
     guard let s = board.string(forType: .string)?.clean, !s.isEmpty else { return }
     guard panel == nil else {
-      error.pointee = "请先关闭词页中打开的面板。"
+      error.pointee = L(
+        "请先关闭 \(appDisplayName) 中打开的面板。", "Close the open panel in \(appDisplayName) first."
+      ) as NSString
       return
     }
     NSApp.activate(ignoringOtherApps: true)
