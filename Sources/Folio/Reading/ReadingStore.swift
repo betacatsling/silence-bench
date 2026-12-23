@@ -19,9 +19,34 @@ extension Store {
     }
   }
 
+  func chooseReadingArticle(_ a: ReadingArticle) {
+    if !studying {
+      let groups = a.cardIDs.compactMap { entry($0)?["group"] }.filter { !$0.isEmpty }
+      let currentGroup: String? =
+        if case .group(let book, let group) = scope, book == a.book, groups.contains(group) {
+          group
+        } else { nil }
+      scope = (currentGroup ?? groups.first).map { .group(a.book, $0) } ?? .book(a.book)
+    }
+    reading = ReadingPoint(articleID: a.id)
+  }
+
   func showReader(_ book: String) {
     let articles = library.reading.filter { $0.book == book }
     if let first = articles.first {
+      if scope?.book != book { scope = .book(book) }
+      let filtered = vocabularyArticle
+      let selected = current
+      clearArticleFilter()
+      if let id = filtered, let a = articles.first(where: { $0.id == id }) {
+        reading = ReadingPoint(
+          articleID: id, markID: a.marks.first(where: { $0.entryID == selected?.id })?.id)
+        return
+      }
+      if case .group = scope, let selected, let point = origins(selected).first {
+        reading = point
+        return
+      }
       let last = UserDefaults.standard.string(forKey: "reading.\(book)")
       let article = articles.first { $0.id.uuidString == last } ?? first
       reading = ReadingPoint(articleID: article.id)

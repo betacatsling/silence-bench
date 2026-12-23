@@ -115,7 +115,11 @@ struct Browser: View {
   var body: some View {
     Group {
       if let point = s.reading, let article = s.article(point.articleID) {
-        Reader(article: article)
+        NavigationSplitView(columnVisibility: $columns) {
+          sidebar.navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 350)
+        } detail: {
+          Reader(article: article, collapsed: columns == .detailOnly)
+        }
       } else if s.studying {
         Session().id(s.runID)
       } else {
@@ -255,13 +259,15 @@ struct Browser: View {
   var sidebar: some View {
     VStack(spacing: 0) {
       Button {
-        s.start()
+        if s.studying { s.reading = nil } else { s.start() }
       } label: {
-        Label(L("开始学习", "Start Studying"), systemImage: "play.fill")
-          .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
+        Label(
+          s.studying ? L("继续学习", "Resume") : L("开始学习", "Start Studying"), systemImage: "play.fill"
+        )
+        .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
       }
       .buttonStyle(PrimaryActionStyle())
-      .disabled(!s.canStart)
+      .disabled(!s.studying && !s.canStart)
       .help(
         s.scope == .notebook && s.marked.isEmpty
           ? L("给单词评星或调整筛选条件后即可练习", "Rate a word or change your filters to practise.")
@@ -278,7 +284,10 @@ struct Browser: View {
   }
 
   private var sources: some View {
-    List(selection: $s.scope) {
+    List(
+      selection: Binding<Scope?>(
+        get: { s.scope }, set: { if let target = $0 { s.selectLibraryScope(target) } })
+    ) {
       Section(L("学习", "Study")) {
         row(.all, "square.stack.3d.up.fill", .blue)
         row(.due, "clock.arrow.circlepath", .green)
@@ -296,24 +305,6 @@ struct Browser: View {
               Divider()
               Button(L("移除词书…", "Remove Book…"), role: .destructive) { s.removingBook = b }
             }
-          if s.scope?.book == b {
-            let count = s.library.reading.filter { $0.book == b }.count
-            Button {
-              s.showReader(b)
-            } label: {
-              HStack(spacing: 8) {
-                Image(systemName: "book.pages").foregroundStyle(accent)
-                Text(L("阅读文章", "Read articles")).fontWeight(.medium)
-                Spacer()
-                if s.importingBook {
-                  ProgressView().controlSize(.small)
-                } else if count > 0 {
-                  Text("\(count)").font(.caption).foregroundStyle(.secondary)
-                }
-                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
-              }.padding(.leading, 10).contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(s.importingBook).accessibilityIdentifier("folio.read")
-          }
           if let gs = s.groups[b], s.scope?.book == b {
             ForEach(gs, id: \.self) { g in
               HStack(spacing: 8) {

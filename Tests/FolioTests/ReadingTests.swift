@@ -135,6 +135,34 @@ final class ReadingTests: XCTestCase {
     XCTAssertEqual(try db.load().reading.count, 1)
   }
 
+  @MainActor func testVocabularyToggleAndNotebookKeepSelectionAndProgress() throws {
+    let (a, rows) = try sample()
+    let s = Store(folder: folder)
+    let other = Entry(book: "A", data: ["word": "other"])
+    try s.commit(Library(entries: rows + [other], articles: [a]))
+    s.scope = .book("A")
+    s.showReader("A")
+    XCTAssertEqual(s.reading?.articleID, a.id)
+    s.addToNotebook("along the bank")
+    XCTAssertEqual(s.library.personalStars("along the bank"), 1)
+    s.mark("along the bank", 4)
+    s.addToNotebook("ALONG THE BANK")
+    XCTAssertEqual(s.library.personalStars("along the bank"), 4)
+    XCTAssertEqual(s.library.entries, rows + [other])
+    s.showVocabulary(a, selected: rows[1].id)
+    XCTAssertNil(s.reading)
+    XCTAssertEqual(s.visible, rows)
+    XCTAssertEqual(s.current, rows[1])
+    s.showReader("A")
+    XCTAssertEqual(s.reading?.markID, a.marks.first { $0.entryID == rows[1].id }?.id)
+    s.selectLibraryScope(.notebook)
+    XCTAssertNil(s.reading)
+    XCTAssertEqual(s.marked.first?.word, "along the bank")
+    s.selectLibraryScope(.book("A"))
+    XCTAssertEqual(s.visible, rows + [other])
+    XCTAssertEqual(try LibraryDatabase(folder: folder).load().personalStars("along the bank"), 4)
+  }
+
   func testLocalCollectionWhenSupplied() throws {
     let env = ProcessInfo.processInfo.environment
     guard let fixture = env["FOLIO_READING_FIXTURE"], let source = env["FOLIO_READING_SOURCES"]

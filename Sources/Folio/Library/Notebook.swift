@@ -1,5 +1,30 @@
 import SwiftUI
 
+struct NotebookAction: View {
+  @EnvironmentObject private var s: Store
+  let word: String
+  var body: some View {
+    let saved = s.library.personalStars(word) > 0
+    let title = saved ? L("已加入", "Added") : L("加入单词本", "Add to Notebook")
+    Button {
+      s.addToNotebook(word)
+    } label: {
+      HStack(spacing: 5) {
+        Image(systemName: saved ? "star.fill" : "star")
+          .foregroundStyle(saved ? Color.orange : accent)
+        Text(title).lineLimit(1).minimumScaleFactor(0.8)
+      }.font(.system(size: 13, weight: .medium))
+        .foregroundStyle(saved ? Color.secondary : accent)
+        .padding(.horizontal, 11).frame(height: 34).contentShape(Capsule())
+    }.buttonStyle(.plain).controlSurface().disabled(saved)
+      .accessibilityIdentifier("folio.add-to-notebook")
+      .help(
+        saved
+          ? L("已在单词本中，可在下方调整星级", "Already in the notebook. Adjust the rating below.")
+          : L("以一星加入单词本", "Add to Notebook with one star"))
+  }
+}
+
 struct PersonalStars: View {
   @EnvironmentObject var s: Store
   let word: String

@@ -15,6 +15,7 @@ final class Store: NSObject, ObservableObject {
     return result
   }
   @Published var reading: ReadingPoint?
+  @Published private(set) var vocabularyArticle: UUID?
   var groups: [String: [String]] { index.groups }
   var nextDue: Date? { index.nextDue }
   func count(_ scope: Scope) -> Int {
@@ -29,6 +30,7 @@ final class Store: NSObject, ObservableObject {
   @Published var scope: Scope? = .all {
     didSet {
       if scope != oldValue {
+        vocabularyArticle = nil
         if scope == .notebook { notebookFilter = 0 }
         if query.isEmpty { refresh(reset: true) } else { query = "" }
       }
@@ -57,6 +59,11 @@ final class Store: NSObject, ObservableObject {
       if scope == .notebook { refreshNotebook() }
     } catch { self.error = error.localizedDescription }
   }
+
+  func addToNotebook(_ word: String) {
+    guard library.personalStars(word) == 0 else { return }
+    mark(word, 1)
+  }
   @Published var query = "" { didSet { if oldValue != query { refresh() } } }
   @Published var panel: Panel?
   @Published var error: String?
@@ -75,7 +82,7 @@ final class Store: NSObject, ObservableObject {
   var canUndoAnswer: Bool { previous != nil }
   var position: Int { stream?.position ?? 0 }
   var canStart: Bool {
-    !studying && reading == nil && panel == nil && !importingBook
+    !studying && panel == nil && !importingBook
       && (scope == .notebook ? !marked.isEmpty : !visible.isEmpty)
   }
   var selectedWord: String? {
@@ -116,6 +123,7 @@ final class Store: NSObject, ObservableObject {
   }
   func browse() {
     reading = nil
+    vocabularyArticle = nil
     if studying { remember(active: false) }
     if let e = current {
       if practice != nil { notebookSelection = e.word.normal } else { selection = e.id }
@@ -129,6 +137,7 @@ final class Store: NSObject, ObservableObject {
   }
   func openBook(_ b: String, group: String? = nil) {
     reading = nil
+    vocabularyArticle = nil
     if studying { browse() }
     query = ""
     scope = group.map { .group(b, $0) } ?? .book(b)
@@ -200,7 +209,42 @@ final class Store: NSObject, ObservableObject {
     }
   }
   func filteredEntries() -> [Entry] {
-    index.matching(library.entries, scope: scope, query: query, now: now)
+    if let id = vocabularyArticle, let source = article(id) {
+      let key = LibraryIndex.fold(query.clean)
+      return source.cardIDs.compactMap { entry($0) }.filter {
+        key.isEmpty || LibraryIndex.fold($0.searchable).contains(key)
+      }
+    }
+    return index.matching(library.entries, scope: scope, query: query, now: now)
+  }
+
+  func showVocabulary(_ article: ReadingArticle, selected: UUID?) {
+    if studying { browse() }
+    reading = nil
+    if scope?.book != article.book { scope = .book(article.book) }
+    vocabularyArticle = article.id
+    query = ""
+    refresh(reset: true)
+    if let selected, visible.contains(where: { $0.id == selected }) { selection = selected }
+  }
+
+  func clearArticleFilter() {
+    guard vocabularyArticle != nil else { return }
+    vocabularyArticle = nil
+    refresh()
+  }
+
+  func selectLibraryScope(_ target: Scope) {
+    let wasReading = reading != nil
+    if studying { browse() }
+    reading = nil
+    clearArticleFilter()
+    scope = target
+    if wasReading, let book = target.book, let first = current,
+      let point = origins(first).first, article(point.articleID)?.book == book
+    {
+      reading = point
+    }
   }
   func refresh(reset: Bool = false) {
     visible = filteredEntries()
@@ -223,6 +267,9 @@ final class Store: NSObject, ObservableObject {
     if studying { browse() }
     if let point = reading, !next.reading.contains(where: { $0.id == point.articleID }) {
       reading = nil
+    }
+    if let id = vocabularyArticle, !next.reading.contains(where: { $0.id == id }) {
+      vocabularyArticle = nil
     }
     now = Date()
     library = next
@@ -403,6 +450,8 @@ final class Store: NSObject, ObservableObject {
 
   func start() {
     guard canStart else { return }
+    reading = nil
+    clearArticleFilter()
     tick()
     if scope != .due { refresh() }
     if scope == .notebook {

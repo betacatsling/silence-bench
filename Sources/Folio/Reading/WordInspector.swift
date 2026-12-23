@@ -15,10 +15,8 @@ struct WordInspector: View {
   private var controls: some View {
     HStack(spacing: 6) {
       if entry != nil {
-        Button(action: goBack) {
-          Label(L("回到原句", "Show in text"), systemImage: "text.viewfinder")
-            .padding(.horizontal, 12).frame(height: 34)
-        }.buttonStyle(.plain).foregroundStyle(accent).controlSurface()
+        IconAction(symbol: "text.viewfinder", title: L("回到原句", "Show in text"), action: goBack)
+          .foregroundStyle(accent).controlSurface()
       } else {
         IconAction(symbol: "plus", title: L("划线并加入词书", "Highlight and add to book")) {
           do {
@@ -47,6 +45,7 @@ struct WordInspector: View {
           IconAction(symbol: "xmark", title: L("关闭查词", "Close lookup"), action: finish)
         }
       }.padding(.horizontal, 4).controlSurface()
+      NotebookAction(word: term)
     }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 18).frame(height: 54)
   }
 
