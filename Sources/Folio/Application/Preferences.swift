@@ -12,9 +12,8 @@ struct Preferences: View {
   @AppStorage("appearance") var appearance = "system"
   @AppStorage("showProgress") var showProgress = true
   @AppStorage("showExample") var showExample = true
-  @LocalState private var selected = 0
   var body: some View {
-    TabView(selection: $selected) {
+    TabView(selection: $s.settingsTab) {
       Form {
         Section {
           Picker(L("界面语言", "Language"), selection: $s.uiLanguage) {
@@ -90,6 +89,8 @@ struct Preferences: View {
         }
       }.formStyle(.grouped)
         .tabItem { Label(L("发音", "Audio"), systemImage: "waveform") }.tag(1)
+      DictionaryPreferences()
+        .tabItem { Label(L("词典", "Dictionaries"), systemImage: "character.book.closed") }.tag(2)
     }.frame(width: 490, height: 396)
   }
 }

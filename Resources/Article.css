@@ -19,3 +19,4 @@ body .collins_en_cn .en_tip,body .vEn_tip {color:var(--ink);background:transpare
 body .vExplain_s,body .vExplain_r,body .en_tip,body .vEn_tip {background:transparent!important; color:var(--muted)!important; border:0!important; padding:4px 0!important; font-size:14px!important; line-height:1.55!important}
 body .caption .num {margin-right:6px!important}
 body .collins_en_cn .text_gray {color:var(--muted)!important}
+body [data-folio-hit="true"] {background:color-mix(in srgb,var(--teal) 10%,transparent)!important;border-radius:7px;padding:5px 9px!important}

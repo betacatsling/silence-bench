@@ -24,11 +24,16 @@ extension Store {
         let (name, count) = try await Task.detached(priority: .userInitiated) {
           try Reference.importDictionary(url)
         }.value
-        dictionaries = [Reference.system, Reference.wordnet] + Reference.custom
-        dictionary = name
+        if dictionaries.count == 2
+          && UserDefaults.standard.stringArray(forKey: DictionaryOrder.key) == nil
+        {
+          dictionaries.insert(name, at: 0)
+        } else {
+          dictionaries.append(name)
+        }
         error =
           L("已导入「", "Imported “") + name + L("」共 ", "” with ") + String(count)
-          + L(" 条释义，并设为首选词典。", " definitions and set it as the default.")
+          + L(" 条释义。可在设置中调整词典顺序。", " definitions. Change the order in Settings.")
       } catch { self.error = error.localizedDescription }
     }
   }

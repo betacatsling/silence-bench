@@ -56,10 +56,9 @@ final class Store: NSObject, ObservableObject {
   @Published var runID = UUID()
   @Published var queue = [UUID]()
   @Published var position = 0
-  @Published var dictionaries = [Reference.system, Reference.wordnet] + Reference.custom
-  @Published var dictionary = UserDefaults.standard.string(forKey: "dictionary") ?? Reference.system
-  {
-    didSet { UserDefaults.standard.set(dictionary, forKey: "dictionary") }
+  @Published var settingsTab = 0
+  @Published var dictionaries = DictionaryOrder.load() {
+    didSet { UserDefaults.standard.set(dictionaries, forKey: DictionaryOrder.key) }
   }
   @Published var indexing = false
   @Published var importingBook = false
@@ -107,7 +106,6 @@ final class Store: NSObject, ObservableObject {
       library = try storage.load()
       database = storage
       index = LibraryIndex(entries: library.entries, now: now)
-      if !dictionaries.contains(dictionary) { dictionary = Reference.system }
       if let b = UserDefaults.standard.string(forKey: "studyBook"), books.contains(b) {
         if let g = UserDefaults.standard.string(forKey: "studyGroup"),
           groups[b]?.contains(g) == true
