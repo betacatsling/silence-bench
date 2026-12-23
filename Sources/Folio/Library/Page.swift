@@ -84,6 +84,9 @@ struct Page: View {
           accent.opacity(0.085), in: .rect(cornerRadius: 16))
       }
       if revealed {
+        if !studying, let saved = s.library.notebook?[e.word.normal]?.saved(s.notebookSource(e)) {
+          NotebookFields(word: e.word, source: saved, showExample: false)
+        }
         NoteSection(entry: e).id(e.id)
         ForEach((["tags"] + e.extra).filter { !e[$0].isEmpty && $0 != "原文路径" }, id: \.self) { k in
           VStack(alignment: .leading, spacing: 8) {

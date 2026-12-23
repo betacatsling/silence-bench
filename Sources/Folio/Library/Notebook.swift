@@ -3,11 +3,15 @@ import SwiftUI
 struct NotebookAction: View {
   @EnvironmentObject private var s: Store
   let word: String
+  var source: NotebookExcerpt?
   var body: some View {
-    let saved = s.library.personalStars(word) > 0
-    let title = saved ? L("已加入", "Added") : L("加入单词本", "Add to Notebook")
+    let item = s.library.notebook?[word.normal]
+    let saved = source.map { item?.saved($0) != nil } ?? (item != nil)
+    let title =
+      saved
+      ? L("已加入", "Added") : item == nil ? L("加入单词本", "Add to Notebook") : L("收录本句", "Save passage")
     Button {
-      s.addToNotebook(word)
+      s.addToNotebook(word, excerpt: source)
     } label: {
       HStack(spacing: 5) {
         Image(systemName: saved ? "star.fill" : "star")
@@ -21,13 +25,14 @@ struct NotebookAction: View {
       .help(
         saved
           ? L("已在单词本中，可在下方调整星级", "Already in the notebook. Adjust the rating below.")
-          : L("以一星加入单词本", "Add to Notebook with one star"))
+          : L("将原句和出处存入单词本", "Save this passage to the notebook"))
   }
 }
 
 struct PersonalStars: View {
   @EnvironmentObject var s: Store
   let word: String
+  var source: NotebookExcerpt?
   @LocalState private var preview: Int?
   var body: some View {
     let saved = s.library.personalStars(word)
@@ -37,7 +42,7 @@ struct PersonalStars: View {
         let action = saved == n ? L("取消个人星级", "Clear rating") : L("标为\(n)星", "Rate \(n) out of 5")
         Button {
           preview = nil
-          s.mark(word, saved == n ? 0 : n)
+          s.mark(word, saved == n ? 0 : n, excerpt: source)
         } label: {
           Image(systemName: filled ? "star.fill" : "star")
             .font(.system(size: 15, weight: .medium))
@@ -91,10 +96,27 @@ struct NotebookList: View {
 struct NotebookDetail: View {
   @EnvironmentObject var s: Store
   var body: some View {
-    if let key = s.notebookSelection, let word = s.library.notebook?[key]?.word {
+    if let key = s.notebookSelection, let item = s.library.notebook?[key] {
+      let word = item.word
       ScrollViewReader { scroll in
         ScrollView {
-          ReferencePane(word: word, scroll: scroll).frame(maxWidth: 680, alignment: .leading)
+          VStack(alignment: .leading, spacing: 22) {
+            HStack {
+              Text(word).font(.system(size: 38, weight: .semibold, design: .serif)).textSelection(
+                .enabled)
+              Spacer()
+              PersonalStars(word: word).fixedSize()
+            }
+            Pronunciation(text: word)
+            let snippets = item.excerpts ?? []
+            NotebookFields(word: word, source: snippets.first ?? NotebookExcerpt(), link: true)
+            Divider()
+            ForEach(snippets.dropFirst()) { snippet in
+              NotebookFields(word: word, source: snippet, link: true)
+              Divider()
+            }
+            ReferencePane(word: word, scroll: scroll, showsHeadword: false)
+          }.frame(maxWidth: 680, alignment: .leading)
             .padding(.horizontal, 38).padding(.vertical, 30).frame(maxWidth: .infinity)
         }
       }.id(key)

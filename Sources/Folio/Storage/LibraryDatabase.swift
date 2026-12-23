@@ -68,7 +68,8 @@ final class LibraryDatabase {
       guard word.id == key, !key.isEmpty, (1...5).contains(word.stars) else {
         throw Problem("Invalid personal rating")
       }
-      library.mark(word.word, stars: word.stars)
+      if library.notebook == nil { library.notebook = [:] }
+      library.notebook?[key] = word
     }
     var articles = [ReadingArticle]()
     try read("SELECT id, content FROM articles ORDER BY rowid", as: ReadingArticle.self) {
@@ -97,7 +98,7 @@ final class LibraryDatabase {
     }
   }
 
-  func setRating(_ word: String, stars: Int) throws {
+  func setRating(_ word: String, stars: Int, excerpts: [NotebookExcerpt]? = nil) throws {
     guard !word.normal.isEmpty, (0...5).contains(stars) else { throw Problem("Invalid rating") }
     if stars == 0 {
       try statement("DELETE FROM ratings WHERE term=?1") {
@@ -106,7 +107,9 @@ final class LibraryDatabase {
       }
     } else {
       try statement("INSERT OR REPLACE INTO ratings VALUES(?1, ?2)") {
-        try write($0, key: word.normal, value: NotebookWord(word: word.clean, stars: stars))
+        try write(
+          $0, key: word.normal,
+          value: NotebookWord(word: word.clean, stars: stars, excerpts: excerpts))
       }
     }
   }

@@ -8,7 +8,7 @@ struct Session: View {
 
   private func handleKey(_ event: NSEvent) -> Bool {
     guard s.studying, s.current != nil, s.panel == nil, s.error == nil,
-      s.removing == nil, s.removingBook == nil,
+      s.removing == nil, s.removingBook == nil, s.removingNotebookWord == nil,
       let key = KeyboardShortcut(event: event)
     else { return false }
     if key == KeyboardShortcut("z"), s.canUndoAnswer {

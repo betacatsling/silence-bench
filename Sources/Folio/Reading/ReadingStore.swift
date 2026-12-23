@@ -4,9 +4,30 @@ import UniformTypeIdentifiers
 struct ReadingPoint: Hashable {
   var articleID: UUID
   var markID: UUID?
+  var selection: NSRange?
 }
 
 extension Store {
+  func notebookSource(_ e: Entry) -> NotebookExcerpt {
+    if let point = origins(e).first, let a = article(point.articleID),
+      let mark = a.marks.first(where: { $0.id == point.markID })
+    {
+      return a.excerpt(for: mark, entry: e)
+    }
+    return .from(e)
+  }
+
+  func readExcerpt(_ source: NotebookExcerpt) {
+    guard let id = source.articleID, let a = article(id), let r = source.range,
+      r.location >= 0, r.location < a.text.utf16.count, r.length > 0,
+      r.length <= a.text.utf16.count - r.location,
+      Range(r, in: a.text) != nil
+    else { return }
+    chooseReadingArticle(a)
+    reading = ReadingPoint(
+      articleID: id, markID: a.marks.first(where: { $0.range == r })?.id, selection: r)
+  }
+
   func article(_ id: UUID) -> ReadingArticle? {
     library.reading.first { $0.id == id }
   }

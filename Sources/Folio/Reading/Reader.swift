@@ -57,6 +57,9 @@ struct Reader: View {
     if let id = s.reading?.markID, let mark = article.marks.first(where: { $0.id == id }) {
       jump = ReadingJump(range: mark.range)
       inspector = true
+    } else if let range = s.reading?.selection {
+      select(range)
+      jump = ReadingJump(range: range)
     }
   }
 

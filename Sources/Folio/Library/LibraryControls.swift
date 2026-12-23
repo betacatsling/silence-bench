@@ -139,8 +139,8 @@ struct DetailControls: View {
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help(
           L("更多操作", "More actions"))
       }.padding(.horizontal, 4).controlSurface()
-      if let word = s.current?.word, s.scope != .notebook {
-        NotebookAction(word: word)
+      if let entry = s.current, s.scope != .notebook {
+        NotebookAction(word: entry.word, source: s.notebookSource(entry))
       }
     }.padding(.horizontal, 18).frame(height: 54)
   }

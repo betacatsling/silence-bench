@@ -163,6 +163,63 @@ final class ReadingTests: XCTestCase {
     XCTAssertEqual(try LibraryDatabase(folder: folder).load().personalStars("along the bank"), 4)
   }
 
+  @MainActor func testNotebookExcerptsSurviveRatingReopenAndPractice() throws {
+    let (source, rows) = try sample()
+    var a = source
+    let mark = a.marks[0]
+    let second = a.marks[2]
+    let location = (a.text as NSString).paragraphRange(for: mark.range).location
+    a.translations = [location: "我们沿岸走着。"]
+    let first = a.excerpt(for: mark, entry: rows[0])
+    let other = a.excerpt(for: second, entry: rows[0])
+    let s = Store(folder: folder)
+    try s.commit(Library(entries: rows, articles: [a]))
+    s.addToNotebook("walk", excerpt: first)
+    s.setExcerpt("walk", source: first, key: \.meaning, text: "步行")
+    s.setExcerpt("walk", source: first, key: \.note, text: "First")
+    s.mark("walk", 4)
+    s.addToNotebook("walk", excerpt: other)
+    s.setExcerpt("walk", source: other, key: \.note, text: "Second")
+    s.addToNotebook("walk", excerpt: first)
+    let copy = Store(folder: folder)
+    let item = try XCTUnwrap(copy.library.notebook?["walk"])
+    XCTAssertEqual(item.stars, 4)
+    XCTAssertEqual(item.excerpts?.count, 2)
+    XCTAssertEqual(item.saved(first)?.note, "First")
+    XCTAssertEqual(item.saved(first)?.meaning, "步行")
+    XCTAssertEqual(item.saved(first)?.translation, "我们沿岸走着。")
+    XCTAssertEqual(item.saved(other)?.note, "Second")
+    XCTAssertEqual(copy.library.entries, rows)
+    let backup = try JSONEncoder().encode(copy.library)
+    XCTAssertEqual(try Library.decode(backup).notebook, copy.library.notebook)
+    copy.scope = .notebook
+    copy.start()
+    XCTAssertEqual(copy.current?["note"], "Second")
+    try copy.setNote("from practice", for: other.id)
+    XCTAssertEqual(copy.library.notebook?["walk"]?.saved(other)?.note, "from practice")
+    XCTAssertEqual(copy.library.entries, rows)
+    copy.browse()
+    copy.readExcerpt(first)
+    XCTAssertEqual(copy.reading?.selection, first.range)
+  }
+
+  @MainActor func testLegacyStarCanGainANoteWithoutAnyCard() throws {
+    let s = Store(folder: folder)
+    s.mark("hello", 3)
+    s.setExcerpt("hello", source: NotebookExcerpt(), key: \.meaning, text: "你好")
+    s.setExcerpt("hello", source: NotebookExcerpt(), key: \.note, text: "Greeting")
+    let restored = try LibraryDatabase(folder: folder).load()
+    XCTAssertEqual(restored.notebook?["hello"]?.excerpts?.count, 1)
+    XCTAssertEqual(restored.notebook?["hello"]?.excerpts?.first?.meaning, "你好")
+    XCTAssertEqual(restored.notebook?["hello"]?.excerpts?.first?.note, "Greeting")
+    XCTAssertTrue(restored.entries.isEmpty)
+    s.mark("hello", 0)
+    let saved = try XCTUnwrap(s.removingNotebookWord)
+    XCTAssertEqual(s.library.personalStars("hello"), 3)
+    s.removeNotebookWord(saved)
+    XCTAssertNil(try LibraryDatabase(folder: folder).load().notebook?["hello"])
+  }
+
   func testLocalCollectionWhenSupplied() throws {
     let env = ProcessInfo.processInfo.environment
     guard let fixture = env["FOLIO_READING_FIXTURE"], let source = env["FOLIO_READING_SOURCES"]

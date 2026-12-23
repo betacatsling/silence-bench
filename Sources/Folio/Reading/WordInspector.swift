@@ -11,6 +11,7 @@ struct WordInspector: View {
   private var entry: Entry? { mark.entryID.flatMap(s.entry) }
   private var surface: String { article.string(mark.range) }
   private var term: String { entry?.word ?? surface }
+  private var source: NotebookExcerpt { article.excerpt(for: mark, entry: entry) }
 
   private var controls: some View {
     HStack(spacing: 6) {
@@ -45,7 +46,7 @@ struct WordInspector: View {
           IconAction(symbol: "xmark", title: L("关闭查词", "Close lookup"), action: finish)
         }
       }.padding(.horizontal, 4).controlSurface()
-      NotebookAction(word: term)
+      NotebookAction(word: term, source: source)
     }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 18).frame(height: 54)
   }
 
@@ -73,10 +74,13 @@ struct WordInspector: View {
                 }
                 Pronunciation(text: term)
                 Spacer()
-                if entry == nil { PersonalStars(word: term).fixedSize() }
+                if entry == nil { PersonalStars(word: term, source: source).fixedSize() }
               }
             }
-            if let entry {
+            let saved = s.library.notebook?[term.normal]?.saved(source)
+            if let saved {
+              NotebookFields(word: term, source: saved)
+            } else if let entry {
               if !entry["meaning"].isEmpty || !entry["definition"].isEmpty {
                 ContextMeaning(e: entry, compact: true).textSelection(.enabled)
               }
@@ -89,17 +93,28 @@ struct WordInspector: View {
                   .font(.callout.weight(.medium)).foregroundStyle(.secondary)
                 SpokenExample(
                   text: original ? entry["example"] : article.example(for: mark), compact: true)
-                if original && !entry["translation"].isEmpty {
-                  Text(entry["translation"]).foregroundStyle(.secondary).lineSpacing(4)
+                if !source.translation.isEmpty {
+                  Text(source.translation).foregroundStyle(.secondary).lineSpacing(4)
                 }
               }.padding(17).frame(maxWidth: .infinity, alignment: .leading)
                 .background(accent.opacity(0.085), in: .rect(cornerRadius: 16)).textSelection(
                   .enabled)
               NoteSection(entry: entry).id(entry.id)
+            } else if !source.translation.isEmpty {
+              VStack(alignment: .leading, spacing: 6) {
+                Label(L("原句译文", "Translation"), systemImage: "quote.opening").font(
+                  .callout.weight(.medium)
+                ).foregroundStyle(accent)
+                Text(source.translation).font(.system(size: 15)).lineSpacing(4).textSelection(
+                  .enabled)
+              }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(accent.opacity(0.075), in: .rect(cornerRadius: 14))
+            }
+            if entry != nil {
               HStack {
                 Text(L("个人星级", "My rating")).font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                PersonalStars(word: term).fixedSize()
+                PersonalStars(word: term, source: source).fixedSize()
               }
             }
             Divider()

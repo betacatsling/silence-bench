@@ -48,26 +48,62 @@ final class Store: NSObject, ObservableObject {
       notebookSelection = marked.first?.id
     }
   }
-  func mark(_ word: String, _ stars: Int) {
-    guard !word.clean.isEmpty, (0...5).contains(stars), library.personalStars(word) != stars else {
+  func mark(_ word: String, _ stars: Int, excerpt: NotebookExcerpt? = nil) {
+    guard !word.clean.isEmpty, (0...5).contains(stars) else { return }
+    let old = library.notebook?[word.normal]
+    if stars == 0, let old, old.excerpts?.isEmpty == false {
+      removingNotebookWord = old
       return
     }
+    var item = NotebookWord(word: old?.word ?? word.clean, stars: stars, excerpts: old?.excerpts)
+    if let excerpt, stars > 0, item.saved(excerpt) == nil {
+      item.excerpts = [excerpt] + (item.excerpts ?? [])
+    }
+    guard item != old else { return }
+    writeNotebook(item)
+  }
+
+  private func writeNotebook(_ item: NotebookWord) {
     do {
-      try writableDatabase().setRating(word, stars: stars)
+      try writableDatabase().setRating(item.word, stars: item.stars, excerpts: item.excerpts)
       objectWillChange.send()
-      library.mark(word, stars: stars)
+      if library.notebook == nil { library.notebook = [:] }
+      library.notebook?[item.id] = item.stars == 0 ? nil : item
       if scope == .notebook { refreshNotebook() }
     } catch { self.error = error.localizedDescription }
   }
 
-  func addToNotebook(_ word: String) {
-    guard library.personalStars(word) == 0 else { return }
-    mark(word, 1)
+  func removeNotebookWord(_ item: NotebookWord) {
+    guard item == library.notebook?[item.id] else { return }
+    writeNotebook(NotebookWord(word: item.word, stars: 0))
+  }
+
+  func addToNotebook(_ word: String, excerpt: NotebookExcerpt? = nil) {
+    mark(word, max(1, library.personalStars(word)), excerpt: excerpt)
+  }
+
+  func setExcerpt(
+    _ word: String, source: NotebookExcerpt, key: WritableKeyPath<NotebookExcerpt, String>,
+    text: String
+  ) {
+    guard var item = library.notebook?[word.normal] else { return }
+    var snippets = item.excerpts ?? []
+    if let i = snippets.firstIndex(where: { $0.sameLocation(as: source) }) {
+      guard snippets[i][keyPath: key] != text else { return }
+      snippets[i][keyPath: key] = text
+    } else {
+      var added = source
+      added[keyPath: key] = text
+      snippets.insert(added, at: 0)
+    }
+    item.excerpts = snippets
+    writeNotebook(item)
   }
   @Published var query = "" { didSet { if oldValue != query { refresh() } } }
   @Published var panel: Panel?
   @Published var error: String?
   @Published var removing: Entry?
+  @Published var removingNotebookWord: NotebookWord?
   @Published var removingBook: String?
   @Published var now = Date()
   var visible = [Entry]()
@@ -106,6 +142,11 @@ final class Store: NSObject, ObservableObject {
       guard let stream else { return nil }
       if let practice {
         var card = practice.cards[stream.cursor]
+        if let example = library.notebook?[card.word.normal]?.excerpts?.first(where: {
+          $0.id == card.id
+        }) {
+          return example.card(word: card.word)
+        }
         if let i = index[card.id] { card["note"] = library.entries[i]["note"] }
         return card
       }
@@ -240,6 +281,12 @@ final class Store: NSObject, ObservableObject {
     reading = nil
     clearArticleFilter()
     scope = target
+    if case .book(let book) = target, count(target) == 0,
+      library.reading.contains(where: { $0.book == book })
+    {
+      showReader(book)
+      return
+    }
     if wasReading, let book = target.book, let first = current,
       let point = origins(first).first, article(point.articleID)?.book == book
     {
@@ -309,6 +356,12 @@ final class Store: NSObject, ObservableObject {
   // Resolve the original row again so a practice card or an old draft can never
   // replace the entry's scheduling data, spelling or bookmark.
   func setNote(_ value: String, for id: UUID) throws {
+    if let practice, let card = practice.cards.first(where: { $0.id == id }),
+      let source = library.notebook?[card.word.normal]?.excerpts?.first(where: { $0.id == id })
+    {
+      setExcerpt(card.word, source: source, key: \.note, text: value.clean)
+      return
+    }
     guard let i = index[id] else {
       throw Problem(L("找不到原词条，无法保存笔记。", "The original entry could not be found."))
     }

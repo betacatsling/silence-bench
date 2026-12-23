@@ -143,6 +143,9 @@ struct ReadingText: NSViewRepresentable {
           header.paragraphSpacing = max(14, 68 - size * 2.4)
         }
         text.addAttributes([.font: font, .paragraphStyle: header], range: r)
+      case .emphasis:
+        text.addAttribute(
+          .font, value: NSFontManager.shared.convert(body, toHaveTrait: .italicFontMask), range: r)
       case .aside, .speaker, .divider:
         text.addAttributes(
           [

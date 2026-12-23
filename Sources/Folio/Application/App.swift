@@ -146,6 +146,23 @@ struct Browser: View {
       Text(s.error ?? "")
     }
     .alert(
+      L(
+        "将“\(s.removingNotebookWord?.word ?? "")”移出单词本？",
+        "Remove “\(s.removingNotebookWord?.word ?? "")” from Notebook?"),
+      isPresented: Binding(
+        get: { s.removingNotebookWord != nil }, set: { if !$0 { s.removingNotebookWord = nil } }),
+      presenting: s.removingNotebookWord
+    ) { item in
+      Button(L("移出单词本", "Remove"), role: .destructive) { s.removeNotebookWord(item) }
+      Button(L("取消", "Cancel"), role: .cancel) {}
+    } message: { _ in
+      Text(
+        L(
+          "单词本里的原句、释义和笔记也会移除。词书和复习进度会保留。",
+          "Saved passages, meanings and notebook notes will also be removed. Book entries and schedules will be kept."
+        ))
+    }
+    .alert(
       L("删除“\(s.removing?.word ?? "")”？", "Delete “\(s.removing?.word ?? "")”?"),
       isPresented: Binding(get: { s.removing != nil }, set: { if !$0 { s.removing = nil } }),
       presenting: s.removing

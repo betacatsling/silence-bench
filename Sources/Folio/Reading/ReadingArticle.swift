@@ -10,7 +10,7 @@ struct ReadingMark: Identifiable, Codable, Equatable {
 
 struct ReadingArticle: Identifiable, Codable, Equatable {
   struct Style: Codable, Equatable {
-    enum Kind: String, Codable { case title, heading, speaker, aside, divider, image }
+    enum Kind: String, Codable { case title, heading, speaker, aside, divider, image, emphasis }
     var range: NSRange
     var kind: Kind
     var image: Data?
@@ -24,6 +24,32 @@ struct ReadingArticle: Identifiable, Codable, Equatable {
   let text: String
   let styles: [Style]
   var marks: [ReadingMark] = []
+  /// Optional aligned translations keyed by the paragraph's UTF-16 start.
+  var translations: [Int: String]?
+
+  func translation(for range: NSRange) -> String {
+    guard let translations else { return "" }
+    let body = text as NSString
+    let first = body.paragraphRange(for: NSRange(location: range.location, length: 0))
+    if NSMaxRange(range) <= NSMaxRange(first) { return translations[first.location] ?? "" }
+    return translations.keys.filter { $0 >= first.location && $0 < NSMaxRange(range) }
+      .sorted().compactMap { translations[$0] }.joined(separator: "\n")
+  }
+
+  func excerpt(for mark: ReadingMark, entry: Entry?) -> NotebookExcerpt {
+    let translated = translation(for: mark.range)
+    let original = entry.flatMap { e in
+      !path.isEmpty && e["原文路径"] == path && e["example"].contains("**" + string(mark.range) + "**")
+        ? e : nil
+    }
+    let label = [book, title, scene(at: mark.range.location)].filter { !$0.isEmpty }.joined(
+      separator: " · ")
+    return NotebookExcerpt(
+      articleID: id, range: mark.range, entryID: entry?.id, source: label,
+      example: example(for: mark),
+      translation: translated.isEmpty ? (original?["translation"] ?? "") : translated,
+      meaning: original?["meaning"] ?? "", note: original?["note"] ?? "")
+  }
 
   var cardIDs: [UUID] {
     var seen = Set<UUID>()
@@ -60,6 +86,7 @@ struct ReadingArticle: Identifiable, Codable, Equatable {
       data: [
         "word": mark.word,
         "example": example(for: mark),
+        "translation": translation(for: mark.range),
         "group": title, "source": source, "scene": scene(at: mark.range.location), "原文路径": path,
       ].filter { !$0.value.isEmpty })
   }

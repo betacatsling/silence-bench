@@ -14,6 +14,7 @@ struct NotebookPractice {
       if wanted.remove(key) != nil { context[key] = entry }
     }
     cards = words.map { item in
+      if let excerpt = item.excerpts?.first { return excerpt.card(word: item.word) }
       let source = context[item.id]
       var data = source?.data ?? [:]
       data["word"] = item.word

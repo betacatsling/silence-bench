@@ -12,7 +12,9 @@ struct Library: Codable {
       return
     }
     if notebook == nil { notebook = [:] }
-    notebook?[key] = NotebookWord(word: word.clean, stars: stars)
+    let existing = notebook?[key]
+    notebook?[key] = NotebookWord(
+      word: existing?.word ?? word.clean, stars: stars, excerpts: existing?.excerpts)
   }
   func markedWords(stars: Int, query: String) -> [NotebookWord] {
     let key = query.clean
