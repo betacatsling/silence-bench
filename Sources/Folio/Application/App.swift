@@ -294,9 +294,8 @@ struct Browser: View {
               s.indexing ? L("正在导入…", "Importing…") : L("导入词典…", "Import Dictionary…"),
               systemImage: "character.book.closed")
           }.disabled(s.indexing)
-          SettingsLink { Label(L("设置", "Settings"), systemImage: "gearshape") }
-          UpdateButton().padding(.top, -6)
-        }.buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(18).padding(.bottom, -8)
+          SidebarSettings()
+        }.buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(18)
       }
   }
   var list: some View {

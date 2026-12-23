@@ -10,6 +10,13 @@ final class UpdateController: NSObject, ObservableObject {
     case downloading(Int)
     case extracting, ready, installing
     case failed(String)
+    var needsRow: Bool { actionable || (busy && self != .checking) }
+    var isFeedback: Bool {
+      switch self {
+      case .current, .failed: true
+      default: false
+      }
+    }
     var busy: Bool {
       switch self {
       case .checking, .downloading, .extracting, .installing: true

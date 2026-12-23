@@ -8,7 +8,8 @@ permissions:
 
 jobs:
   verify:
-    runs-on: macos-26
+    # Keep tests independent of the hosted arm64 queue and compile the release architecture too.
+    runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -18,3 +19,5 @@ jobs:
         run: ./check.sh
       - name: Build and verify signed app
         run: ./build.sh release
+      - name: Compile for Apple Silicon
+        run: swift build -c release --arch arm64 -j 4

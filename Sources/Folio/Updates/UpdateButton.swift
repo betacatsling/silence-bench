@@ -1,47 +1,75 @@
 import SwiftUI
 
-struct UpdateButton: View {
+struct SidebarSettings: View {
   @EnvironmentObject private var updates: UpdateController
   @EnvironmentObject private var store: Store
   @LocalState private var hovering = false
+  @LocalState private var showingResult = false
 
-  private var symbol: String {
-    switch updates.phase {
-    case .current: "checkmark.circle"
-    case .available, .ready: "arrow.down.circle.fill"
-    case .failed: "exclamationmark.arrow.circlepath"
-    default: "arrow.triangle.2.circlepath"
-    }
-  }
   var body: some View {
     let phase = updates.phase
-    Button(action: updates.perform) {
-      HStack(spacing: 8) {
-        if phase.busy {
-          ProgressView().controlSize(.small).frame(width: 16)
-        } else {
-          Image(systemName: symbol).frame(width: 16)
+    HStack(spacing: 6) {
+      SettingsLink { Label(L("设置", "Settings"), systemImage: "gearshape") }
+      Spacer(minLength: 0)
+      if !phase.needsRow {
+        Button(action: updates.perform) {
+          Group {
+            if phase == .checking {
+              ProgressView().controlSize(.small)
+            } else if showingResult {
+              Label(
+                phase.title, systemImage: phase == .current ? "checkmark" : "exclamationmark.circle"
+              )
+              .font(.caption).lineLimit(1)
+            } else {
+              Image(systemName: "arrow.triangle.2.circlepath").font(
+                .system(size: 12, weight: .medium))
+            }
+          }
+          .frame(minWidth: 22, minHeight: 20).contentShape(Rectangle())
         }
-        Text(phase.title).lineLimit(1).monospacedDigit()
-        Spacer(minLength: 0)
-        if phase == .idle {
-          Text(UpdateController.version).font(.caption).foregroundStyle(.secondary)
-        } else if phase.actionable {
-          Image(systemName: "arrow.right").font(.caption.bold())
-        }
+        .foregroundStyle(.secondary)
+        .help(phase == .idle ? "\(phase.title) · \(updates.help)" : updates.help)
+        .accessibilityIdentifier("folio.update")
+        .accessibilityLabel(L("检查更新", "Check for Updates"))
+        .disabled(phase.busy)
+        .opacity(hovering || phase.busy || showingResult ? 1 : 0)
+        .allowsHitTesting(hovering || showingResult)
       }
-      .foregroundStyle(phase.actionable ? Color.white : Color.primary)
-      .fontWeight(phase.actionable ? .semibold : .regular)
-      .padding(.horizontal, 8).frame(height: 32)
-      .background(
-        phase.actionable ? launchTint : Color.primary.opacity(hovering ? 0.06 : 0),
-        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-      )
-      .contentShape(Rectangle())
     }
-    .padding(.horizontal, -8).buttonStyle(.plain)
-    .help(updates.help).accessibilityIdentifier("folio.update")
+    .frame(minHeight: 20).contentShape(Rectangle())
     .onHover { hovering = $0 }
-    .disabled(phase.busy || (phase.actionable && !store.canRestart))
+    .animation(.easeOut(duration: 0.15), value: hovering)
+    .task(id: phase) {
+      showingResult = phase.isFeedback
+      guard showingResult else { return }
+      do { try await Task.sleep(for: .seconds(3)) } catch { return }
+      withAnimation { showingResult = false }
+    }
+    if phase.needsRow {
+      Button(action: updates.perform) {
+        HStack(spacing: 8) {
+          if phase.busy {
+            ProgressView().controlSize(.small).frame(width: 16)
+          } else {
+            Image(systemName: "arrow.down.circle.fill")
+          }
+          Text(phase.title).lineLimit(1).monospacedDigit()
+          Spacer(minLength: 0)
+          if phase.actionable { Image(systemName: "arrow.right").font(.caption.bold()) }
+        }
+        .foregroundStyle(phase.actionable ? Color.white : Color.secondary)
+        .fontWeight(phase.actionable ? .semibold : .regular)
+        .padding(.horizontal, 8).frame(height: 32)
+        .background(
+          phase.actionable ? launchTint : Color.clear,
+          in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+        )
+        .contentShape(Rectangle())
+      }
+      .padding(.horizontal, -8).buttonStyle(.plain)
+      .help(updates.help).accessibilityIdentifier("folio.update")
+      .disabled(phase.busy || !store.canRestart)
+    }
   }
 }

@@ -4,6 +4,16 @@ import XCTest
 @testable import Folio
 
 final class UpdateTests: XCTestCase {
+  func testOnlyAvailableOrInstallingUpdatesUseSidebarSpace() {
+    typealias Phase = UpdateController.Phase
+    for state in [Phase.idle, .checking, .current, .failed("Offline")] {
+      XCTAssertFalse(state.needsRow)
+    }
+    for state in [Phase.available("2.0"), .downloading(20), .extracting, .ready, .installing] {
+      XCTAssertTrue(state.needsRow)
+    }
+  }
+
   @MainActor
   func testOfferRequiresClickAndOnlyInstallsOnce() throws {
     let temp = URL.temporaryDirectory.appending(path: UUID().uuidString)
