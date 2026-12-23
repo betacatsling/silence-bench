@@ -1,0 +1,215 @@
+import FSRS
+import SwiftUI
+
+struct Session: View {
+  @EnvironmentObject var s: Store
+  @LocalState var shown = false
+  @AppStorage("showProgress") var showProgress = true
+  @AppStorage("showExample") var showExample = true
+  @LocalState var message = ""
+  private var choices: [(label: String, grade: Rating)] {
+    [(L("不认识", "Missed"), .again), (L("认识", "Got it"), .good)]
+  }
+  func next() {
+    shown = false
+    s.position += 1
+    message = ""
+  }
+  func rate(_ grade: Rating) {
+    guard let e = s.current else { return }
+    do {
+      try s.put(StudyPlan.review(e, grade: grade, at: Date()))
+      next()
+    } catch { message = error.localizedDescription }
+  }
+  func interval(_ entry: Entry, _ grade: Rating) -> String {
+    let now = Date()
+    guard let due = try? StudyPlan.review(entry, grade: grade, at: now).card?.due
+    else { return "" }
+    let minutes = max(1, Int((due.timeIntervalSince(now) / 60).rounded()))
+    if minutes >= 1440 { return L("\(minutes/1440) 天", "\(minutes/1440)d") }
+    return minutes >= 60
+      ? L("\(minutes/60) 小时", "\(minutes/60)h") : L("\(minutes) 分钟", "\(minutes) min")
+  }
+  var body: some View {
+    VStack(spacing: 0) {
+      if let e = s.current {
+        ZStack {
+          if showProgress {
+            HStack(spacing: 9) {
+              Text(e.card == nil ? L("新词", "New") : L("复习", "Review"))
+              Capsule().fill(Color.primary.opacity(0.10))
+                .frame(width: 116, height: 4)
+                .overlay(alignment: .leading) {
+                  Capsule().fill(accent)
+                    .frame(
+                      width: 116 * CGFloat(s.position + 1) / CGFloat(max(1, s.queue.count)),
+                      height: 4
+                    )
+                    .animation(.easeOut(duration: 0.2), value: s.position)
+                }.accessibilityHidden(true)
+              Text("\(s.position+1) / \(s.queue.count)").monospacedDigit()
+            }.font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+          }
+          HStack(spacing: 8) {
+            Button {
+              s.browse()
+            } label: {
+              Label(L("资料库", "Library"), systemImage: "chevron.left")
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                .frame(height: 32).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(L("浏览词书与词条 ⌘L", "Library ⌘L"))
+            Spacer()
+            if s.indexing { ProgressView().controlSize(.small) }
+            HStack(spacing: 4) {
+              Menu {
+                BookOptions()
+              } label: {
+                Image(systemName: "book.closed").font(.system(size: 15, weight: .medium))
+                  .foregroundStyle(.secondary).frame(width: 30, height: 32)
+              }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .help(s.studyTitle).accessibilityLabel(L("切换词书", "Switch Book"))
+              BookmarkControl(entry: e)
+            }.padding(.horizontal, 5).padding(.vertical, 1).controlSurface()
+          }.padding(.leading, 92).padding(.trailing, 20)
+        }.frame(height: 58)
+        Group {
+          if shown { back(e) } else { front(e) }
+        }.id(e.id).frame(maxWidth: .infinity, maxHeight: .infinity)
+        if !message.isEmpty { Text(message).foregroundStyle(.red) }
+        actions(e).padding(.horizontal, 24).padding(.vertical, 25)
+      } else {
+        endView
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Color(nsColor: .textBackgroundColor))
+    .onChange(of: s.position) { s.voicePlayer.stop() }
+    .onDisappear { s.voicePlayer.stop() }
+    .onExitCommand { if shown { shown = false } else { s.browse() } }
+  }
+  func front(_ e: Entry) -> some View {
+    GeometryReader { geo in
+      ScrollView {
+        VStack(spacing: 0) {
+          Spacer(minLength: 20)
+          if !e["group"].isEmpty {
+            Text(e["group"]).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+              .padding(.bottom, 18)
+          }
+          Text(e.word).font(.system(size: 66, weight: .semibold, design: .serif))
+            .minimumScaleFactor(0.55).multilineTextAlignment(.center).textSelection(.enabled)
+          HStack(spacing: 12) {
+            if !e["ipa"].isEmpty {
+              Text(e["ipa"]).font(.system(size: 21)).foregroundStyle(.secondary)
+            }
+            Pronunciation(text: e.word)
+          }.padding(.top, 12)
+          if showExample && !e["example"].isEmpty {
+            Spacer().frame(height: 44)
+            Page(e: e).example.font(.system(size: 27, design: .serif)).multilineTextAlignment(
+              .center
+            ).lineSpacing(6).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+              Text([e["source"], e["scene"]].filter { !$0.isEmpty }.joined(separator: "  ›  "))
+                .font(.system(size: 14)).foregroundStyle(.secondary)
+              Pronunciation(text: e["example"], sentence: true)
+            }.padding(.top, 16)
+          }
+          Spacer(minLength: 30)
+        }.frame(maxWidth: 770, minHeight: geo.size.height).padding(.horizontal, 32).frame(
+          maxWidth: .infinity)
+      }
+    }
+  }
+  func back(_ e: Entry) -> some View {
+    HStack(alignment: .top, spacing: 0) {
+      ScrollView {
+        Page(e: e, studying: true).padding(.horizontal, 34).padding(.vertical, 12)
+      }.frame(maxWidth: .infinity)
+      Divider()
+      ScrollView {
+        ReferencePane(word: e.word).padding(.horizontal, 28).padding(.vertical, 16)
+      }.frame(maxWidth: .infinity)
+    }.frame(maxWidth: 1360)
+  }
+  @ViewBuilder func actions(_ e: Entry) -> some View {
+    if !shown {
+      Button {
+        shown = true
+      } label: {
+        Text(L("看释义", "Reveal")).font(.system(size: 17, weight: .semibold)).frame(
+          width: 214, height: 48)
+      }.keyboardShortcut(.space, modifiers: []).buttonStyle(PrimaryActionStyle()).help(
+        L("按空格查看答案", "Press Space to reveal the answer"))
+    } else {
+      HStack(spacing: 12) {
+        ForEach(choices.indices, id: \.self) { i in
+          let choice = choices[i]
+          let time = interval(e, choice.grade)
+          Button(choice.label) { rate(choice.grade) }
+            .buttonStyle(RecallButtonStyle(remembered: choice.grade == .good))
+            .keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: [])
+            .help(
+              L(
+                "\(choice.label) · \(time)后复习（\(i+1)）",
+                "\(choice.label) · Review in \(time) (\(i+1))")
+            )
+            .accessibilityLabel(
+              L("\(choice.label)，\(time)后复习", "\(choice.label), review in \(time)"))
+        }
+      }
+    }
+  }
+  var endView: some View {
+    VStack(spacing: 18) {
+      Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(accent)
+      Text(
+        s.queue.isEmpty ? L("这组词暂时没有学习任务", "You're all caught up") : L("本轮完成", "Session complete")
+      ).font(.largeTitle.bold())
+      if !s.queue.isEmpty {
+        Text(L("已更新 \(s.queue.count) 个单词的复习时间", "Scheduled \(s.queue.count) reviews"))
+          .foregroundStyle(.secondary)
+      }
+      let pending = s.visible.filter { $0.card == nil || $0.due(s.now) }.count
+      if pending == 0, let due = s.visible.compactMap({ $0.card?.due }).min() {
+        Text(
+          L("下次复习  ", "Next review  ")
+            + due.formatted(.dateTime.year().month().day().hour().minute().locale(s.uiLocale))
+        )
+        .foregroundStyle(
+          .secondary)
+      }
+      HStack {
+        Button(L("资料库", "Library")) { s.browse() }
+        if pending > 0 {
+          Button(L("继续学习 · \(pending)", "Continue · \(pending)")) { s.start() }.keyboardShortcut(
+            .defaultAction)
+        }
+      }.controlSize(.large)
+    }
+  }
+}
+
+struct BookOptions: View {
+  @EnvironmentObject var s: Store
+  var body: some View {
+    Section(L("切换词书", "Switch Book")) {
+      ForEach(s.books, id: \.self) { b in
+        Button {
+          s.openBook(b)
+        } label: {
+          if s.scope == .book(b) { Label(b, systemImage: "checkmark") } else { Text(b) }
+        }
+      }
+    }
+    if let b = s.scope?.book, let groups = s.groups[b] {
+      Menu(L("按篇章学习", "Study a chapter")) {
+        ForEach(groups, id: \.self) { g in Button(g) { s.openBook(b, group: g) } }
+      }
+    }
+    Divider()
+    Button(L("添加内置词书…", "Add a built-in book…")) { s.panel = .catalog }
+    Button(L("导入自己的词书…", "Import a book…")) { s.choose() }
+  }
+}

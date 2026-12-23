@@ -1,0 +1,14 @@
+{
+  "name": "旅行手记",
+  "words": [
+    {
+      "word": "ledge",
+      "meaning": "岩壁上突出的狭窄平台",
+      "example": "A falcon rested on the **ledge**.",
+      "translation": "一只隼停在岩架上。",
+      "scene": "沿山道抬头望去",
+      "地形": "峭壁",
+      "star": true
+    }
+  ]
+}

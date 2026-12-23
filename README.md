@@ -1,0 +1,97 @@
+# 词页 · Folio
+
+在读过的句子里背单词。词页是一款原生 macOS 应用，能把自己的例句、场景和笔记放在词典释义旁边，按记忆情况安排复习。
+
+A native macOS vocabulary app built with SwiftUI. Import your own reading notes, compare definitions, and review with FSRS. Works offline, with a Chinese or English interface.
+
+[下载 Apple Silicon 版](https://github.com/betacatsling/Folio/releases/latest) · [试用示例词书](Examples/Coast.csv) · [构建与测试](#构建与测试) · [代码结构](docs/Architecture.md)
+
+![词页资料库，左侧是词书和篇章，中栏是单词列表，右侧显示释义和上下文](docs/images/library.png)
+
+## 开始学习
+
+要求 macOS 15 或更高版本。解压后将「词页」拖进「应用程序」。发布包使用本机临时签名，未经 Apple 公证，macOS 可能阻止首次打开。也可以按下文从源码构建。
+
+1. 选择「内置词书」，或用 ⌘I 导入 [海岸手记](Examples/Coast.csv)。预览时可以改词书名、调整列的对应关系。
+2. 选中一本词书或其中一篇，按 ⌘↩ 开始。本轮优先安排到期词，再加入新词。
+3. 先看英文例句，按空格看释义。按 1 选「不认识」，按 2 选「认识」。每次选择都会保存。按 ⌘L 返回资料库。
+
+![学习界面，单词和原句居中，顶部显示本轮进度](docs/images/review.png)
+
+## 窗口与设置
+
+按 ⌘, 切换中英文界面、外观、每轮词数、进度显示和例句显示。切换界面语言不会改写词书和词典原文。
+
+点击「美」或「英」对比发音。例句按默认口音朗读，右键可临时切换。标准版使用 macOS 系统语音，音色取决于本机安装的语音。可选的本地模型见下方构建说明。
+
+| 快捷键 | 操作 |
+| --- | --- |
+| ⌘F | 搜索单词、释义、场景、例句或笔记 |
+| ⌘D | 收藏当前卡片或取消收藏 |
+| ⌘R / ⇧⌘R | 朗读单词 / 例句 |
+| ⌘N | 新建词条 |
+| ⌘I / ⇧⌘E | 导入词书 / 导出筛选后的 CSV |
+
+## 个人星级和单词本
+
+词典中词头下方的五颗星只表示个人星级，默认为 0。点击第几颗星就标为几星，再点当前亮起的最后一颗即可清零。同一拼写在不同词书和词典中共用一个星级，忽略大小写和首尾空格。不同词形、短语分开记录。
+
+左栏「单词本」按星级从高到低列出已打星的词，支持搜索、按星级筛选和移出。查到的新词也可以直接打星。个人星级不会创建学习卡、改变复习安排或改写原词典。原来词书里的星标以「收藏单词」和书签图标保留。完整 JSON 备份包含个人星级。
+
+## 词典与词书
+
+词书决定背什么，词典提供可在不同词书复用的释义。右侧查词不会改写个人卡片。
+
+- 系统词典通过 macOS Dictionary Services 返回当前启用的词典释义。显示内容取决于系统词典顺序。点击箭头可进入系统词典应用查看其他来源。
+- [WordNet 3.0](https://wordnet.princeton.edu/) 提供英文释义和同义词。随应用附带 147,306 个不同词头、206,941 条词义记录。用 Tools/wordnet.py 和 [NLTK 数据包](https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip) 重建，许可在 Resources/WordNet-LICENSE.txt。
+- 自己的参考词典从「文件 → 导入独立词典」导入。使用 [UTF-8 制表符模板](Examples/独立词典.tsv)，每行词头和释义用 Tab 分隔。同一词头可有多行，释义内部的换行写成字面量 `\n`。以文件名命名，保存在数据目录的 Dictionaries 文件夹，单独备份。
+
+### 导入 MDict 词典
+
+将同名的 MDX 和 MDD 放在同一目录，选择「文件 → 导入独立词典」，也可以直接拖入 MDX。会一起读入同名 MDD 和形如 `书名.1.mdd` 的分卷。导入后自动切换到该词典。若后续补充资源，请将整套文件统一换一个名称重新导入。只打开 MDD 时仍需同目录的主文件。
+
+独立导入进程使用本机 Xcode 或命令行工具的 /usr/bin/python3 和 [mdict-utils 1.3.14](https://pypi.org/project/mdict-utils/1.3.14/) 阅读组件。导入结果保存在本机 SQLite 文件，查词无需 Python 或联网。正文按 HTML 显示，可以使用包内的样式、图片和兼容的音频资源，支持词条跳转。禁用词典网页脚本和外部网络资源，依赖脚本的交互功能可能不显示。实际测试使用 MDict 2.0，未覆盖所有版本和需要注册的词典。
+
+
+## 导入自己的词书
+
+按 ⌘I 或拖入一个文件。导入前可修改词书名、检查首行和重新分配各列。只提供英文也可以，勾选离线补全会查询内置词典，未命中时留空。用 **双星号** 标出例句里实际出现的词形。参见 [CSV](Examples/词库模板.csv)、[JSON](Examples/词库模板.json) 和 [Markdown](Examples/词库模板.md)。
+
+- UTF-8 CSV、TSV 或每行一词的 TXT。表格可无表头。使用 Numbers 或 Excel 时请先导出 CSV。含英文逗号、换行或引号的字段请用双引号包围，内部双引号写两次。
+- JSON 支持对象数组、字符串数组或带 words 数组的对象。自定义字段可任意命名。数组与嵌套对象会转为多行文字，若要保留结构请保留原始文件。
+- Markdown 可用一级标题分组，二级标题写单词，正文按模板逐行填写。也支持含单词列的简单竖线表格。直接选文件夹会按文件名读取本层 Markdown，跳过 README.md。请将词表和普通文章分开。
+
+导入只读取原稿，不监听或回写。词书名、分组、英文、场景一起决定匹配关系，同一组合下多条记录按顺序匹配。默认跳过已匹配项，勾选更新会合并非空字段，保留复习进度。改了分组或场景会产生新条目，原稿删词不会自动删除本机记录。
+
+## 导出与恢复
+
+数据保存在 `~/Library/Application Support/Folio/`。首次升级时自动从旧版 `Library.json` 迁移到 `Library.sqlite`，原文件保留。之后新增的进度只写入数据库。
+
+- 完整迁移词书、复习进度和个人星级，请用「文件」菜单导出 JSON 备份。用 ⌘I 恢复会替换全部词书，替换前会自动保存一份副本。
+- CSV 适合分享词表，不含复习进度。独立词典位于 `Dictionaries/`，请单独备份。发布包不含个人词书、个人学习记录或商业词典。
+
+## 构建与测试
+
+使用 Xcode 26 或更高版本的 macOS SDK 和 Swift 6。标准构建所需的词典数据和 Swift 依赖随仓库提供。
+
+```sh
+git clone https://github.com/betacatsling/Folio.git
+cd Folio
+./check.sh
+./build.sh release
+open .build/词页.app
+```
+
+Apple Silicon 可选用本地合成语音 Amy（美式）和 Cori（英式）。首次构建会下载并校验[语音依赖](Vendor/Speech/SOURCES.md)，播放时无需联网。
+
+```sh
+./build.sh release --voices
+./Tools/check-voices.sh
+```
+
+## 第三方组件
+
+- [swift-fsrs](https://github.com/open-spaced-repetition/swift-fsrs/tree/74cb02977ba94dd505aa2a13149238b5f5d48a1b) 提供 FSRS-6 排期。[许可](Resources/FSRS-LICENSE.txt)
+- [ECDICT](https://github.com/skywind3000/ECDICT) 提供离线补全和七本内置选词集。选词依据词频和标签，仅供练习。运行 `python3 Tools/dictionary.py ecdict.csv` 可重建。[许可](Resources/ECDICT-LICENSE.txt)
+- [WordNet](https://wordnet.princeton.edu/) 提供英文词义和同义词。[许可](Resources/WordNet-LICENSE.txt)
+- [MDict 阅读组件与许可说明](Tools/MDict/NOTICE.txt) 随独立导入程序提供。

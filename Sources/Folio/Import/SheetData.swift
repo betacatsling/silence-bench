@@ -1,0 +1,165 @@
+import Foundation
+
+struct SheetData {
+  var headers: [String]
+  var rows: [[String]]
+  var mapping: [String]
+  var name: String
+  var firstIsHeader = true
+  var raw: [[String]]?
+  var backup: Library?
+  var sourceFolder: URL?
+  init(_ dictionaries: [[String: String]], name: String) {
+    let keys = Set(dictionaries.flatMap { $0.keys })
+    let h = fields.filter(keys.contains) + keys.subtracting(fields).sorted()
+    headers = h
+    rows = dictionaries.map { d in h.map { d[$0] ?? "" } }
+    mapping = h.map(Self.guess)
+    self.name = name
+  }
+  static func guess(_ h: String) -> String {
+    let k = h.normal
+    if let i = labels.firstIndex(of: k) { return fields[i] }
+    return aliases[k] ?? (fields.contains(k) ? k : "+")
+  }
+  mutating func configure(_ header: Bool) {
+    guard let raw, let first = raw.first else { return }
+    firstIsHeader = header
+    let width = raw.map(\.count).max() ?? 0
+    headers = (0..<width).map { i in
+      header && i < first.count && !first[i].clean.isEmpty ? first[i].clean : "列 \(i+1)"
+    }
+    mapping =
+      header
+      ? headers.map(Self.guess) : headers.indices.map { $0 < fields.count ? fields[$0] : "+" }
+    if !mapping.contains("word"), !mapping.isEmpty { mapping[0] = "word" }
+    rows = Array(raw.dropFirst(header ? 1 : 0))
+  }
+  var keys: [String] { mapping.indices.map { mapping[$0] == "+" ? headers[$0] : mapping[$0] } }
+  func build() throws -> [Entry] {
+    if let backup { return backup.entries }
+    let k = keys
+    let used = k.filter { !$0.isEmpty }
+    guard used.contains("word"), Set(used).count == used.count, !name.clean.isEmpty else {
+      throw Problem("请填写词库名称，指定单词列，并检查重复映射。")
+    }
+    return rows.compactMap { row in
+      var d = [String: String]()
+      for (key, v) in zip(k, row) where !key.isEmpty && !v.clean.isEmpty { d[key] = v.clean }
+      guard d["word"] != nil else { return nil }
+      return Entry(book: name.clean, data: d)
+    }
+  }
+  static func parse(_ url: URL) throws -> SheetData {
+    let title = url.deletingPathExtension().lastPathComponent
+    if url.hasDirectoryPath || url.pathExtension.lowercased() == "md" {
+      var urls =
+        url.hasDirectoryPath
+        ? try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
+          .filter {
+            $0.pathExtension.lowercased() == "md"
+              && $0.lastPathComponent.lowercased() != "readme.md"
+          }.sorted { $0.path < $1.path } : [url]
+      let numbered = urls.filter {
+        $0.lastPathComponent.range(of: "^[0-9]+-", options: .regularExpression) != nil
+      }
+      var titleForImport = url.hasDirectoryPath ? url.lastPathComponent : title
+      if url.hasDirectoryPath, !numbered.isEmpty,
+        let readme = try? String(contentsOf: url.appending(path: "README.md"), encoding: .utf8),
+        let heading = readme.split(whereSeparator: { $0.isNewline }).first(where: {
+          $0.hasPrefix("# ")
+        })
+      {
+        titleForImport = String(heading.dropFirst(2)).clean
+        // Collections with numbered chapters may also contain generated index pages.
+        let indexes = Set(["az.md", "coverage.md", "sources.md"])
+        urls.removeAll { indexes.contains($0.lastPathComponent.lowercased()) }
+      }
+      let all = try urls.flatMap { try markdown(String(contentsOf: $0, encoding: .utf8)) }
+      guard !all.isEmpty else { throw Problem("没有找到以 ## 开头的词条或 Markdown 词表。") }
+      var sheet = SheetData(all, name: titleForImport)
+      sheet.sourceFolder = url.hasDirectoryPath ? url : url.deletingLastPathComponent()
+      return sheet
+    }
+    let data = try Data(contentsOf: url)
+    if url.pathExtension.lowercased() == "json" {
+      let obj = try JSONSerialization.jsonObject(with: data)
+      let dict = obj as? [String: Any]
+      if let entries = dict?["entries"] as? [[String: Any]],
+        entries.isEmpty
+          || entries.contains(where: { $0["data"] != nil && $0["id"] != nil && $0["book"] != nil })
+      {
+        let lib = try Library.decode(data)
+        var s = SheetData(lib.entries.map(\.data), name: title)
+        s.backup = lib
+        return s
+      }
+      guard let list = (dict?["words"] ?? dict?["entries"] ?? obj) as? [Any] else {
+        throw Problem("需要 JSON 数组或含 words 数组的对象。")
+      }
+      func stringify(_ v: Any) -> String {
+        if let a = v as? [Any] { return a.map(stringify).joined(separator: "\n") }
+        if let o = v as? [String: Any] {
+          return o.keys.sorted().map { "\($0) · \(stringify(o[$0]!))" }.joined(separator: "\n")
+        }
+        return v is NSNull ? "" : String(describing: v)
+      }
+      let records = list.compactMap { v -> [String: String]? in
+        if let s = v as? String { return ["word": s] }
+        return (v as? [String: Any])?.mapValues(stringify)
+      }
+      return SheetData(records, name: dict?["name"] as? String ?? title)
+    }
+    guard let str = String(data: data, encoding: .utf8) else { throw Problem("请将文件另存为 UTF-8 后重试。") }
+    let first = str.prefix { !$0.isNewline }
+    let sep: Character =
+      first.contains("\t") ? "\t" : (first.contains(";") && !first.contains(",") ? ";" : ",")
+    var s = SheetData([], name: title)
+    s.raw = try csv(str, sep)
+    s.configure(s.raw?.first?.contains { guess($0) == "word" } == true)
+    return s
+  }
+
+  static func csv(_ text: String, _ sep: Character) throws -> [[String]] {
+    var rows = [[String]]()
+    var row = [String]()
+    var value = ""
+    var quoted = false
+    var it = text.drop(while: { $0 == "\u{FEFF}" }).makeIterator()
+    var c = it.next()
+    while let ch = c {
+      c = it.next()
+      if ch == "\"" && quoted {
+        if c == "\"" {
+          value.append(ch)
+          c = it.next()
+        } else {
+          quoted = false
+        }
+      } else if ch == "\"" && value.isEmpty {
+        quoted = true
+      } else if !quoted && (ch == sep || ch.isNewline) {
+        row.append(value)
+        value = ""
+        if ch.isNewline {
+          if row.contains(where: { !$0.clean.isEmpty }) { rows.append(row) }
+          row = []
+        }
+      } else {
+        value.append(ch)
+      }
+    }
+    if quoted { throw Problem("表格中有未闭合的双引号。") }
+    if !value.isEmpty || !row.isEmpty { rows.append(row + [value]) }
+    return rows
+  }
+  static func export(_ entries: [Entry]) -> String {
+    let h = fields + Set(entries.flatMap(\.extra)).sorted()
+    func line(_ row: [String]) -> String {
+      row.map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }.joined(
+        separator: ",")
+    }
+    return "\u{FEFF}" + line(h) + "\r\n"
+      + entries.map { e in line(h.map { e[$0] }) }.joined(separator: "\r\n")
+  }
+}

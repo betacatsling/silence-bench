@@ -1,0 +1,21 @@
+:root { color-scheme:light dark; --ink:light-dark(#202124,#eaeaea); --muted:light-dark(#62666b,#b1b7bb); --teal:light-dark(#00726d,#56d3c7); --line:light-dark(#e2e5e7,#43484a); }
+html,body {margin:0!important;padding:0!important;background:transparent!important;overflow:hidden!important;height:auto!important}
+body {display:flow-root;color:var(--ink)!important;font:16px/1.55 -apple-system,BlinkMacSystemFont,sans-serif!important;overflow-wrap:anywhere;}
+img,video {max-width:100%;height:auto} a {color:var(--teal)!important} body>font[color=purple] {display:none}
+body>font[color=gold] {display:none!important}
+body .tab_content,body .part_main,body .collins_content,body .collins_en_cn {width:auto!important;float:none!important;padding:0!important;line-height:1.56!important;position:static!important;background:transparent!important}
+body .collins_en_cn {margin:14px 0 0!important;color:var(--ink)!important}
+body .collins_en_cn+.collins_en_cn {border-top:1px solid var(--line);padding-top:16px!important}
+body .collins_en_cn .caption {color:var(--ink)!important;background:transparent!important;text-indent:0!important;padding:0!important;font:16px/1.55 -apple-system!important;margin:0 0 10px!important}
+body .caption .num,body .caption .st {color:var(--muted)!important;font-size:13px!important;text-indent:0!important}
+body .caption>.text_blue {display:block;color:var(--teal)!important;font-size:18px;font-weight:600;margin:4px 0}
+body .collins_en_cn b,body .collins_en_cn .text_blue {color:var(--teal)!important}
+body .collins_en_cn ul {margin:12px 0 15px!important;padding:0 0 0 14px!important;border-left:2px solid var(--line);list-style:none;color:var(--ink)!important}
+body .collins_en_cn li {list-style:none;background:none!important;padding:0!important;margin:11px 0}
+body .collins_en_cn li p {margin:3px 0!important;font-size:15px!important;line-height:1.5!important}
+body .collins_en_cn li p:nth-child(2), body [id^=word_gram] {color:var(--muted)!important;font-size:14px!important}
+body [id^=word_gram] br:first-child {display:none}
+body .collins_en_cn .en_tip,body .vEn_tip {color:var(--ink);background:transparent;border-color:var(--line)}
+body .vExplain_s,body .vExplain_r,body .en_tip,body .vEn_tip {background:transparent!important; color:var(--muted)!important; border:0!important; padding:4px 0!important; font-size:14px!important; line-height:1.55!important}
+body .caption .num {margin-right:6px!important}
+body .collins_en_cn .text_gray {color:var(--muted)!important}
