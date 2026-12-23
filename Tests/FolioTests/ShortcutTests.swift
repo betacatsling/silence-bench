@@ -59,8 +59,8 @@ final class ShortcutTests: XCTestCase {
     XCTAssertNil(keys.menuKey(.bookmark))
     XCTAssertEqual(keys.studyAction(for: single, revealed: true), .bookmark)
     XCTAssertEqual(keys.studyAction(for: single, revealed: false), .bookmark)
-    XCTAssertFalse(keys.help(.bookmark).contains("⌘D"))
-    XCTAssertTrue(keys.help(.bookmark, studying: true).hasSuffix(" B"))
+    XCTAssertEqual(keys[.bookmark], single)
+    XCTAssertNil(keys.studyAction(for: original, revealed: true))
   }
 
   func testRestoreAfterRelaunchAndReset() throws {

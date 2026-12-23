@@ -100,7 +100,7 @@ struct BookmarkControl: View {
         .symbolEffect(.bounce, value: entry.starred)
         .frame(width: 32, height: 32).contentShape(Rectangle())
     }.buttonStyle(.plain)
-      .help(s.shortcuts.help(.bookmark, title: title, studying: s.studying))
+      .help(title)
       .accessibilityLabel(title)
       .accessibilityIdentifier("folio.bookmark")
   }
@@ -254,7 +254,7 @@ struct Browser: View {
       .help(
         s.scope == .notebook && s.marked.isEmpty
           ? L("给单词评星或调整筛选条件后即可练习", "Rate a word or change your filters to practise.")
-          : s.shortcuts.help(.start)
+          : ShortcutAction.start.title
       )
       .padding(.horizontal, 14).padding(.top, 52).padding(.bottom, 10)
 
@@ -300,14 +300,14 @@ struct Browser: View {
         s.panel = .catalog
       } label: {
         Label(L("内置词书", "Built-in Books"), systemImage: "books.vertical")
-      }.help(s.shortcuts.help(.catalog))
+      }.help(ShortcutAction.catalog.title)
       Button {
         s.choose()
       } label: {
         Label(
           s.importingBook ? L("正在读取…", "Reading…") : L("导入词书…", "Import Book…"),
           systemImage: "square.and.arrow.down")
-      }.help(s.shortcuts.help(.importBook)).disabled(s.importingBook)
+      }.help(ShortcutAction.importBook.title).disabled(s.importingBook)
       Button {
         s.addDictionary()
       } label: {

@@ -15,9 +15,9 @@ struct PersonalStars: View {
           s.mark(word, saved == n ? 0 : n)
         } label: {
           Image(systemName: filled ? "star.fill" : "star")
-            .font(.system(size: 17, weight: .medium))
+            .font(.system(size: 15, weight: .medium))
             .foregroundStyle(filled ? Color.orange : Color.secondary.opacity(0.65))
-            .frame(width: 25, height: 28)
+            .frame(width: 22, height: 28)
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
           .onHover { inside in
@@ -76,7 +76,7 @@ struct NotebookDetail: View {
         L("单词本", "Notebook"), systemImage: "star",
         description: Text(
           L(
-            "在词典里点亮单词下方的星星，就能在这里练习。练习不改变词书的复习时间。",
+            "在词典里给单词标上星级，就能在这里练习。练习不改变词书的复习时间。",
             "Rate a dictionary word to practise it here without changing its review schedule."
           )))
     } else {

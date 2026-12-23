@@ -5,11 +5,6 @@ struct Page: View {
   let e: Entry
   var revealed = true
   var studying = false
-  var example: Text {
-    e["example"].components(separatedBy: "**").enumerated().reduce(Text("")) { x, p in
-      x + (p.offset % 2 == 1 ? Text(p.element).bold().foregroundColor(accent) : Text(p.element))
-    }
-  }
   var original: URL? {
     SourceLinks.resolve(e["原文路径"], book: e.book)
   }
@@ -71,10 +66,9 @@ struct Page: View {
                 Image(systemName: "arrow.up.forward.square").foregroundStyle(accent)
               }.buttonStyle(.plain).help(L("打开原文", "Open source"))
             }
-            if !e["example"].isEmpty { Pronunciation(text: e["example"], sentence: true) }
           }
           if !e["example"].isEmpty {
-            example.font(.system(size: 21, design: .serif)).lineSpacing(5)
+            SpokenExample(text: e["example"])
           }
           if revealed && !e["translation"].isEmpty {
             Text(e["translation"]).font(.system(size: 15)).foregroundStyle(.secondary).lineSpacing(
@@ -84,13 +78,11 @@ struct Page: View {
           accent.opacity(0.085), in: .rect(cornerRadius: 16))
       }
       if revealed {
-        ForEach((["note", "tags"] + e.extra).filter { !e[$0].isEmpty && $0 != "原文路径" }, id: \.self)
-        { k in
+        NoteSection(entry: e).id(e.id)
+        ForEach((["tags"] + e.extra).filter { !e[$0].isEmpty && $0 != "原文路径" }, id: \.self) { k in
           VStack(alignment: .leading, spacing: 8) {
-            Label(
-              k == "note" ? L("笔记", "Notes") : k == "tags" ? L("标签", "Tags") : k,
-              systemImage: k == "note" ? "note.text" : "tag"
-            ).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+            Label(k == "tags" ? L("标签", "Tags") : k, systemImage: "tag")
+              .font(.callout.weight(.semibold)).foregroundStyle(.secondary)
             Text(e[k]).font(.system(size: 15)).lineSpacing(5)
           }
         }

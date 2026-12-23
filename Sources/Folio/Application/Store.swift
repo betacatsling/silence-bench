@@ -85,7 +85,10 @@ final class Store: NSObject, ObservableObject {
   var current: Entry? {
     if studying {
       if let practice {
-        return practice.cards.indices.contains(position) ? practice.cards[position] : nil
+        guard practice.cards.indices.contains(position) else { return nil }
+        var card = practice.cards[position]
+        if let i = index[card.id] { card["note"] = library.entries[i]["note"] }
+        return card
       }
       guard queue.indices.contains(position) else { return nil }
       guard let i = index[queue[position]] else { return nil }
@@ -214,6 +217,19 @@ final class Store: NSObject, ObservableObject {
     library.entries[i] = entry
     if !studying || position + 1 >= queue.count { refresh() }
   }
+  // Resolve the original row again so a practice card or an old draft can never
+  // replace the entry's scheduling data, spelling or bookmark.
+  func setNote(_ value: String, for id: UUID) throws {
+    guard let i = index[id] else {
+      throw Problem(L("找不到原词条，无法保存笔记。", "The original entry could not be found."))
+    }
+    var entry = library.entries[i]
+    let note = value.clean
+    guard entry["note"] != note else { return }
+    entry["note"] = note
+    try put(entry)
+  }
+
   func star(_ e: Entry) {
     guard practice == nil, let i = index[e.id] else { return }
     var x = library.entries[i]

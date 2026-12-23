@@ -83,7 +83,7 @@ struct Session: View {
               Label(L("资料库", "Library"), systemImage: "chevron.left")
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
                 .frame(height: 32).contentShape(Rectangle())
-            }.buttonStyle(.plain).help(s.shortcuts.help(.library))
+            }.buttonStyle(.plain).help(ShortcutAction.library.title)
             Spacer()
             if s.indexing { ProgressView().controlSize(.small) }
             HStack(spacing: 4) {
@@ -135,14 +135,12 @@ struct Session: View {
           }.padding(.top, 12)
           if showExample && !e["example"].isEmpty {
             Spacer().frame(height: 44)
-            Page(e: e).example.font(.system(size: 27, design: .serif)).multilineTextAlignment(
-              .center
-            ).lineSpacing(6).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-              Text([e["source"], e["scene"]].filter { !$0.isEmpty }.joined(separator: "  ›  "))
-                .font(.system(size: 14)).foregroundStyle(.secondary)
-              Pronunciation(text: e["example"], sentence: true)
-            }.padding(.top, 16)
+            SpokenExample(text: e["example"], centered: true)
+            let source = [e["source"], e["scene"]].filter { !$0.isEmpty }.joined(separator: "  ›  ")
+            if !source.isEmpty {
+              Text(source).font(.system(size: 14)).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).padding(.top, 16)
+            }
           }
           Spacer(minLength: 30)
         }.frame(maxWidth: 770, minHeight: geo.size.height).padding(.horizontal, 32).frame(
@@ -167,27 +165,14 @@ struct Session: View {
       }.frame(maxWidth: 1360)
     }
   }
-  private func shortcutLabel(_ action: ShortcutAction) -> some View {
-    HStack(spacing: 9) {
-      Text(action.title)
-      if let key = s.shortcuts[action] {
-        Text(key.displayName)
-          .font(.system(size: 13, weight: .medium))
-          .padding(.horizontal, 5).frame(minWidth: 23, minHeight: 21)
-          .background(.foreground.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
-          .accessibilityHidden(true)
-      }
-    }.lineLimit(1).minimumScaleFactor(0.78)
-  }
-
   @ViewBuilder func actions(_ e: Entry) -> some View {
     if !shown {
       Button {
         perform(.reveal)
       } label: {
-        shortcutLabel(.reveal).font(.system(size: 17, weight: .semibold)).frame(
+        Text(ShortcutAction.reveal.title).font(.system(size: 17, weight: .semibold)).frame(
           width: 214, height: 48)
-      }.buttonStyle(PrimaryActionStyle()).help(s.shortcuts.help(.reveal, studying: true))
+      }.buttonStyle(PrimaryActionStyle())
     } else {
       HStack(spacing: 12) {
         ForEach([ShortcutAction.missed, .known], id: \.self) { action in

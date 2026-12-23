@@ -3,13 +3,22 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
-struct Article: View {
+struct ArticleHeading: Equatable {
+  var pronunciation = ""
+  var partOfSpeech = ""
+}
+
+struct Article<Heading: View>: View {
   let url: URL
   let bodyHTML: String
+  let term: String
   let follow: (String) -> Void
-  @LocalState var height: CGFloat = 140
+  @ViewBuilder let heading: (ArticleHeading) -> Heading
+  @LocalState private var height: CGFloat = 140
+  @LocalState private var info = ArticleHeading()
   var body: some View {
-    ArticleWeb(url: url, html: bodyHTML, follow: follow, height: $height)
+    heading(info)
+    ArticleWeb(url: url, html: bodyHTML, term: term, follow: follow, height: $height, info: $info)
       .frame(maxWidth: .infinity).frame(height: height)
   }
 }
@@ -29,8 +38,10 @@ final class InlineArticleView: WKWebView {
 private struct ArticleWeb: NSViewRepresentable {
   let url: URL
   let html: String
+  let term: String
   let follow: (String) -> Void
   @Binding var height: CGFloat
+  @Binding var info: ArticleHeading
   func makeCoordinator() -> Bridge { Bridge(parent: self) }
   func makeNSView(context: Context) -> WKWebView {
     let c = WKWebViewConfiguration()
@@ -40,14 +51,21 @@ private struct ArticleWeb: NSViewRepresentable {
     c.setURLSchemeHandler(context.coordinator, forURLScheme: "folioasset")
     let controller = c.userContentController
     controller.add(context.coordinator, contentWorld: .defaultClient, name: "measure")
+    // Only our own code runs, in WebKit's isolated client world. Imported scripts stay disabled.
+    let key =
+      (try? JSONEncoder().encode(term)).map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
     let measure = """
+      \(Self.reader)
+      let heading = {};
+      try { heading = styleArticle(\(key), \(interfaceLanguage == "en")); }
+      catch (error) { console.warn("Dictionary layout", error); }
       let previousHeight = 0;
       const measure = () => {
         const body = document.body;
         const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight));
         if (height > 0 && height !== previousHeight) {
           previousHeight = height;
-          window.webkit.messageHandlers.measure.postMessage(height);
+          window.webkit.messageHandlers.measure.postMessage({height, ...heading});
         }
       };
       new ResizeObserver(measure).observe(document.body);
@@ -70,6 +88,9 @@ private struct ArticleWeb: NSViewRepresentable {
   }
   private static let styles =
     Bundle.main.url(forResource: "Article", withExtension: "css")
+    .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+  private static let reader =
+    Bundle.main.url(forResource: "Article", withExtension: "js")
     .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
   func updateNSView(_ view: WKWebView, context: Context) {
@@ -99,9 +120,14 @@ private struct ArticleWeb: NSViewRepresentable {
     func userContentController(
       _ controller: WKUserContentController, didReceive message: WKScriptMessage
     ) {
-      guard message.frameInfo.isMainFrame, let h = message.body as? Double,
+      guard message.frameInfo.isMainFrame, let data = message.body as? [String: Any],
+        let h = data["height"] as? Double,
         h.isFinite, h > 0
       else { return }
+      let info = ArticleHeading(
+        pronunciation: data["pronunciation"] as? String ?? "",
+        partOfSpeech: data["partOfSpeech"] as? String ?? "")
+      if parent.info != info { parent.info = info }
       let height = CGFloat(min(120000, ceil(h) + 6))
       if parent.height != height { parent.height = height }
     }

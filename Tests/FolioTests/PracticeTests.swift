@@ -96,6 +96,57 @@ final class PracticeTests: XCTestCase {
   }
 
   @MainActor
+  func testEditingNoteDuringReviewPersistsOnlyTheNote() throws {
+    let store = Store(folder: folder)
+    let original = Entry(book: "Book", data: ["word": "river", "star": "1", "note": "old"])
+    let scheduled = try StudyPlan.review(
+      original, grade: .good, at: Date(timeIntervalSince1970: 1_600_000_000))
+    try store.commit(Library(entries: [scheduled]))
+    store.scope = .all
+    store.start()
+    let run = store.runID
+    XCTAssertFalse(store.canRestart)
+    let value = "Water flows.\n第二行"
+    try store.setNote(value, for: scheduled.id)
+    var expected = scheduled
+    expected["note"] = value
+    XCTAssertEqual(store.current, expected)
+    XCTAssertEqual(store.position, 0)
+    XCTAssertEqual(store.runID, run)
+    XCTAssertEqual(try LibraryDatabase(folder: folder).load().entries, [expected])
+    store.browse()
+    store.query = "第二行"
+    XCTAssertEqual(store.visible, [expected])
+    try store.setNote("  ", for: scheduled.id)
+    XCTAssertTrue(store.visible.isEmpty)
+    XCTAssertNil(try LibraryDatabase(folder: folder).load().entries.first?.data["note"])
+  }
+
+  @MainActor
+  func testEditingPracticeNoteUsesExactSourceAndKeepsReviewCard() throws {
+    let store = Store(folder: folder)
+    var word = Entry(book: "First", data: ["word": "river", "note": "first note"])
+    word = try StudyPlan.review(word, grade: .good, at: Date(timeIntervalSince1970: 1_700_000_000))
+    let other = Entry(book: "Second", data: ["word": "River", "note": "another note"])
+    try store.commit(Library(entries: [word, other]))
+    store.mark("RIVER", 4)
+    store.scope = .notebook
+    store.start()
+    let context = try XCTUnwrap(store.current)
+    XCTAssertEqual(context.id, word.id)
+    try store.setNote("updated", for: context.id)
+    XCTAssertEqual(store.current?["note"], "updated")
+    try store.answer(.again)
+    store.continuePractice(repeatMisses: true)
+    XCTAssertEqual(store.current?["note"], "updated")
+    XCTAssertThrowsError(try store.setNote("missing", for: UUID()))
+    word["note"] = "updated"
+    let saved = try LibraryDatabase(folder: folder).load()
+    XCTAssertEqual(saved.entries, [word, other])
+    XCTAssertEqual(saved.personalStars("river"), 4)
+  }
+
+  @MainActor
   func testRemovingRatingDuringPracticeKeepsCurrentCardStable() throws {
     let store = Store(folder: folder)
     store.mark("sea", 5)

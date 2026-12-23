@@ -82,6 +82,39 @@ private actor SpeechEngine {
   }
 }
 
+struct SpokenExample: View {
+  let text: String
+  var centered = false
+
+  private var sentence: Text {
+    text.components(separatedBy: "**").enumerated().reduce(Text("")) { result, part in
+      let segment = Text(verbatim: part.element)
+      return result
+        + (part.offset.isMultiple(of: 2) ? segment : segment.bold().foregroundColor(accent))
+    }
+  }
+
+  var body: some View {
+    // Leave room for a native button at the end of the last line, even when text wraps.
+    sentence.font(.system(size: centered ? 27 : 21, design: .serif))
+      .multilineTextAlignment(centered ? .center : .leading)
+      .lineSpacing(centered ? 6 : 5).textSelection(.enabled)
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.trailing, 32)
+      .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+        GeometryReader { proxy in
+          let anchor = layouts.first
+          let origin = anchor.map { proxy[$0.origin] } ?? .zero
+          let last = anchor?.layout.last?.typographicBounds.rect
+          Pronunciation(text: text, sentence: true)
+            .position(
+              x: last.map { origin.x + $0.maxX + 18 } ?? (proxy.size.width - 14),
+              y: last.map { origin.y + $0.midY } ?? (proxy.size.height - 13))
+        }
+      }
+  }
+}
+
 struct Pronunciation: View {
   @EnvironmentObject var s: Store
   let text: String
@@ -106,16 +139,9 @@ struct VoiceButton: View {
   let code: String
   let sentence: Bool
   var body: some View {
-    let label = code == "US" ? L("美式发音", "American English") : L("英式发音", "British English")
-    let help =
-      if sentence {
-        s.shortcuts.help(.readExample, title: label, studying: s.studying)
-          + L(" · 右键切换口音", " · Right-click for accents")
-      } else if code == s.accentCode, text == s.current?.word {
-        s.shortcuts.help(.readWord, title: label, studying: s.studying)
-      } else {
-        label
-      }
+    let dialect = code == "US" ? L("美式发音", "American English") : L("英式发音", "British English")
+    let label = sentence ? ShortcutAction.readExample.title : dialect
+    let help = sentence ? label + L(" · 右键切换口音", " · Right-click for accents") : label
     Button {
       s.speak(text, accent: code)
     } label: {
@@ -124,7 +150,7 @@ struct VoiceButton: View {
           Text(code == "US" ? L("美", "US") : L("英", "UK")).font(.system(size: 13, weight: .medium))
         }
         Image(systemName: voice.preparing == code + "|" + text ? "waveform" : "speaker.wave.2.fill")
-          .font(.system(size: 13, weight: .medium)).frame(width: 17)
+          .font(.system(size: sentence ? 15 : 13, weight: .medium)).frame(width: sentence ? 26 : 17)
       }.foregroundStyle(accent).frame(minHeight: 24).contentShape(Rectangle())
     }.buttonStyle(.plain).accessibilityLabel(label).help(help)
   }

@@ -55,8 +55,10 @@ struct ListHeading: View {
             .secondary)
         }.help(s.scope?.title ?? "")
         Spacer(minLength: 0)
-        IconAction(symbol: "magnifyingglass", title: s.shortcuts.help(.search)) { searching = true }
-          .controlSurface()
+        IconAction(symbol: "magnifyingglass", title: ShortcutAction.search.title) {
+          searching = true
+        }
+        .controlSurface()
       }
     }.frame(height: 54).padding(.horizontal, 16)
       .background(
@@ -73,20 +75,20 @@ struct DetailControls: View {
   @EnvironmentObject var s: Store
   var body: some View {
     HStack(spacing: 10) {
-      IconAction(symbol: "square.and.pencil", title: s.shortcuts.help(.newWord)) { s.new() }
+      IconAction(symbol: "square.and.pencil", title: ShortcutAction.newWord.title) { s.new() }
         .controlSurface()
       Spacer()
       if s.selectedWord != nil {
         HStack(spacing: 2) {
-          IconAction(symbol: "speaker.wave.2", title: s.shortcuts.help(.readWord)) {
+          IconAction(symbol: "speaker.wave.2", title: ShortcutAction.readWord.title) {
             s.performWordAction(.readWord)
           }
           if s.canPerformWordAction(.readExample) {
-            IconAction(symbol: "text.bubble", title: s.shortcuts.help(.readExample)) {
+            IconAction(symbol: "text.bubble", title: ShortcutAction.readExample.title) {
               s.performWordAction(.readExample)
             }
           }
-          IconAction(symbol: "doc.on.doc", title: s.shortcuts.help(.copyWord)) {
+          IconAction(symbol: "doc.on.doc", title: ShortcutAction.copyWord.title) {
             s.performWordAction(.copyWord)
           }
         }.padding(.horizontal, 4).controlSurface()

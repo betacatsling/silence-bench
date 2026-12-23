@@ -41,19 +41,13 @@ struct ReferencePane: View {
           Label(L("返回「\(word)」", "Back to “\(word)”"), systemImage: "chevron.left")
         }.buttonStyle(.plain).foregroundStyle(accent)
       }
-      VStack(alignment: .leading, spacing: 6) {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-          Text(target).font(.system(size: 23, weight: .semibold, design: .serif)).textSelection(
-            .enabled)
-          if s.scope == .notebook || !term.isEmpty { Pronunciation(text: target) }
-        }
-        PersonalStars(word: target).id(target.normal)
-      }
       if busy {
+        heading()
         ProgressView().controlSize(.small)
       } else if let hit = result {
         definition(hit)
       } else {
+        heading()
         Text(L("所有词典都没有查到「\(target)」。", "No dictionary contains “\(target)”."))
           .foregroundStyle(.secondary)
       }
@@ -76,6 +70,53 @@ struct ReferencePane: View {
         hits = matches
         loaded = request
       }
+  }
+
+  private var headword: some View {
+    Text(target).font(.system(size: 32, weight: .bold, design: .serif))
+      .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+  }
+
+  @ViewBuilder private func metadata(_ info: ArticleHeading) -> some View {
+    if !info.pronunciation.isEmpty {
+      Text(info.pronunciation).font(.system(size: 16, design: .serif))
+        .foregroundStyle(.secondary).textSelection(.enabled)
+    }
+    if !info.partOfSpeech.isEmpty {
+      let violet = Color(nsColor: .systemIndigo)
+      Text(info.partOfSpeech).font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(violet).padding(.horizontal, 8).padding(.vertical, 3)
+        .background(violet.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
+    }
+    if s.scope == .notebook || !term.isEmpty { Pronunciation(text: target) }
+  }
+
+  private func heading(_ info: ArticleHeading = ArticleHeading()) -> some View {
+    VStack(spacing: 14) {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 12) {
+          headword.fixedSize()
+          metadata(info).fixedSize()
+          Spacer(minLength: 0)
+          PersonalStars(word: target).fixedSize()
+        }
+        VStack(alignment: .leading, spacing: 7) {
+          headword
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+              metadata(info).fixedSize()
+              Spacer(minLength: 0)
+              PersonalStars(word: target).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 5) {
+              metadata(info)
+              PersonalStars(word: target)
+            }
+          }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+      }.id(target.normal)
+      Divider()
+    }
   }
 
   private var sourceMenu: some View {
@@ -147,8 +188,7 @@ struct ReferencePane: View {
     }
   }
 
-  @ViewBuilder private func definition(_ hit: DictionaryLookup) -> some View {
-    let rows = expanded ? hit.rows : (hit.focus ?? hit.rows)
+  @ViewBuilder private func matchNotice(_ hit: DictionaryLookup) -> some View {
     if hit.focus != nil {
       HStack {
         Text(
@@ -164,18 +204,28 @@ struct ReferencePane: View {
       Label(L("参见词条「\(hit.head)」", "See “\(hit.head)”"), systemImage: "info.circle")
         .font(.callout).foregroundStyle(.secondary)
     }
+  }
+
+  @ViewBuilder private func definition(_ hit: DictionaryLookup) -> some View {
+    let rows = expanded ? hit.rows : (hit.focus ?? hit.rows)
     if let url = hit.archive, let html = rows.first {
-      Article(url: url, bodyHTML: html) { next in
+      Article(url: url, bodyHTML: html, term: target) { next in
         term = next.normal == word.normal ? "" : next
-      }.id([hit.source, target, String(expanded)])
+      } heading: { info in
+        heading(info)
+        matchNotice(hit)
+      }.id([hit.source, target, String(expanded), s.uiLanguage])
     } else {
-      LazyVStack(alignment: .leading, spacing: 10) {
+      heading()
+      matchNotice(hit)
+      LazyVStack(alignment: .leading, spacing: 13) {
         ForEach(rows.indices, id: \.self) { i in
           let line = rows[i]
           let example = line.hasPrefix("▸")
           HStack(alignment: .firstTextBaseline, spacing: 8) {
             if hit.source != Reference.system {
-              Text("\(i+1)").font(.callout.monospacedDigit()).foregroundStyle(accent)
+              Text("\(i+1)").font(.system(size: 15, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Color(nsColor: .systemIndigo))
             }
             Text(line).font(
               .system(

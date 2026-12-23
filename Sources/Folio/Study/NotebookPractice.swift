@@ -21,9 +21,11 @@ struct NotebookPractice {
     remaining = ArraySlice(
       words.map { item in
         // A dictionary headword need not exist in any book. Never insert it while practising.
-        var data = context[item.id]?.data ?? [:]
+        let source = context[item.id]
+        var data = source?.data ?? [:]
         data["word"] = item.word
-        return Entry(book: context[item.id]?.book ?? "", data: data)
+        // Notes belong to this exact context, even when another book shares the word.
+        return Entry(id: source?.id ?? UUID(), book: source?.book ?? "", data: data)
       })
     nextBatch()
   }

@@ -43,7 +43,7 @@ cp Info.plist "$contents/"
 if [[ -n "${FOLIO_BUNDLE_ID:-}" ]]; then
   plutil -replace CFBundleIdentifier -string "$FOLIO_BUNDLE_ID" "$contents/Info.plist"
 fi
-cp Resources/{Dictionary.json,WordNet.sqlite,Article.css,*-LICENSE.txt} "$contents/Resources/"
+cp Resources/{Dictionary.json,WordNet.sqlite,Article.css,Article.js,*-LICENSE.txt} "$contents/Resources/"
 for locale in Resources/*.lproj; do
   ditto --norsrc "$locale" "$contents/Resources/${locale:t}"
 done

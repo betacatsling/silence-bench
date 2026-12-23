@@ -20,3 +20,119 @@ body .vExplain_s,body .vExplain_r,body .en_tip,body .vEn_tip {background:transpa
 body .caption .num {margin-right:6px!important}
 body .collins_en_cn .text_gray {color:var(--muted)!important}
 body [data-folio-hit="true"] {background:color-mix(in srgb,var(--teal) 10%,transparent)!important;border-radius:7px;padding:5px 9px!important}
+
+/* Bilingual reading. Use the app's type scale without changing unrelated archives. */
+:root {
+  --reader-violet: light-dark(#584bd1, #b2abff);
+  --reader-body: light-dark(#373942, #dedee5);
+  --reader-rule: color-mix(in srgb, var(--reader-violet) 36%, transparent);
+}
+body .folio-merged { display: none !important }
+body .folio-keyword { color: var(--reader-violet) !important; font-weight: 600 }
+body .folio-gloss, body .oald-entry .folio-gloss .o-tag {
+  display: block; margin: 0 0 3px; padding: 0; color: var(--ink);
+  font: 600 16.5px/1.52 -apple-system, sans-serif; text-wrap: pretty;
+}
+body .folio-hang { text-indent: -.48em }
+body .ODECN, body .oald-entry, body .lm6, body .collins_en_cn {
+  --teal: var(--reader-violet);
+  font: 15.5px/1.48 -apple-system, sans-serif;
+}
+
+/* New Oxford. Keep numbers in one gutter, including in the expanded groups. */
+body .ODECN { margin-top: 0; color: var(--reader-body) }
+body .ODECN :is(.panel, .spanel, ranks, .headword strong[onclick]) { display: none }
+body .ODECN .headword:has(h2.folio-merged) { padding-bottom: 0 }
+body .ODECN .pos {
+  width: fit-content; padding: 2px 8px 3px; margin-bottom: 12px; border-radius: 6px;
+  color: var(--reader-violet); background: color-mix(in srgb, var(--reader-violet) 10%, transparent);
+  font: 600 12px/1.4 -apple-system, sans-serif;
+}
+body .ODECN :is(.pron, .odef i, .odef .text, .odef.ext) { color: var(--muted) }
+body .ODECN .odef.ext { display: block; margin-bottom: 8px; font-size: 14px }
+body .ODECN .item, body .ODECN .sub_defs {
+  display: grid; grid-template-columns: 30px minmax(0,1fr); padding: 0;
+}
+body .ODECN .item:not(:has(> .snum)) { display: block }
+body .ODECN .item + .item {
+  margin-top: 17px; padding-top: 17px; border-top: 1px solid var(--line);
+}
+body .ODECN :is(.snum, .ssnum) {
+  display: block; min-width: 0; padding: 0; color: var(--reader-violet);
+  font: 600 16px/25px -apple-system, sans-serif; font-variant-numeric: tabular-nums;
+}
+body .ODECN :is(.snum, .ssnum)::after, body .ODECN .example .en::before { content: none }
+body .ODECN :is(.defs, dl, dt, dd) { display: block; margin: 0; padding: 0 }
+body .ODECN dt > .odef { display: block; color: var(--reader-body); text-wrap: pretty }
+body .ODECN .defs .folio-gloss { margin-left: 0 }
+body .ODECN .example, body .oald-entry .o-example-row,
+body .lm6 .sense .example, body .collins_en_cn ul {
+  margin: 10px 0 0 !important; padding: 0 0 0 13px !important;
+  border-left: 2px solid var(--reader-rule) !important; box-sizing: border-box;
+  color: var(--reader-body); font: 14.5px/1.5 -apple-system, sans-serif;
+}
+body .ODECN .example :is(.en, .cn), body .lm6 .sense .example :is(expen, expcn) {
+  display: block; padding: 0; margin: 0; color: inherit; font: inherit;
+}
+body .ODECN .example .cn, body .lm6 .sense .example expcn,
+body .oald-entry .o-example-simp, body .oald-entry .o-example-simp .o-tag {
+  color: var(--muted); font: 13.5px/1.6 -apple-system, sans-serif; margin-top: 1px;
+}
+body .ODECN .example .en em { font-family: inherit }
+body .ODECN .label { color: var(--reader-violet); font-size: 14px }
+body .ODECN .body-ciyuan { font-size: 14px; color: var(--muted) }
+body .ODECN .folio-subsenses { margin-top: 11px }
+body .ODECN .folio-subsenses summary {
+  display: flex; align-items: center; gap: 7px; cursor: pointer; list-style: none;
+  color: var(--reader-violet); font: 500 13px/1.75 -apple-system, sans-serif; white-space: nowrap;
+}
+body .ODECN .folio-subsenses summary::-webkit-details-marker { display: none }
+body .ODECN .folio-subsenses summary::before {
+  content: ""; height: 6px; width: 6px; margin: 0 4px 0 2px; flex: none;
+  border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(-45deg);
+}
+body .ODECN .folio-subsenses[open] > summary::before { transform: rotate(45deg) }
+body .ODECN .folio-subsenses summary span {
+  overflow: hidden; text-overflow: ellipsis; margin-left: 6px;
+  font-size: 12.5px; font-weight: 400; color: var(--muted);
+}
+body .ODECN .folio-subsenses[open] > summary span { display: none }
+body .ODECN .folio-subsenses:not([open]) > .sub_defs { display: none }
+body .ODECN .sub_defs { grid-template-columns: 36px minmax(0,1fr); margin-top: 13px }
+body .ODECN .sub_defs + .sub_defs { padding-top: 13px; border-top: 1px solid var(--line) }
+body .ODECN .sub_defs .ssnum { font-size: 13px }
+body .ODECN .sub_defs .folio-gloss { font-size: 15.5px }
+@media (max-width: 440px) {
+  body .ODECN .item { grid-template-columns: 24px minmax(0,1fr) }
+  body .ODECN .folio-subsenses summary span { display: none }
+}
+
+/* Keep Oxford Advanced's audio buttons, CEFR badges and part-of-speech switch. */
+body .oald-entry .o-headword:has(.folio-merged) { font-size: 16px; padding: 0; margin: 0 }
+body .oald-entry .o-pos-tabs:has(> .o-pos-tab:only-child) { display: none }
+body .oald-entry .o-sense-define, body .oald-entry .o-def-eng .o-tag {
+  font: 15.5px/1.48 -apple-system, sans-serif; color: var(--reader-body);
+}
+body .oald-entry .o-sense-head { color: var(--muted); font-size: 13px }
+body .oald-entry .o-sense-define .o-def-eng { display: block }
+body .oald-entry .o-example-eng, body .oald-entry .o-example-eng .o-tag {
+  font-size: 14.5px; line-height: 1.5; font-family: -apple-system, sans-serif;
+  font-style: normal; color: var(--reader-body);
+}
+body .oald-entry .o-example-diamond { display: none }
+body .lm6 .sense .sensenum, body .oald-entry .o-sense-head .o-sn-g { color: var(--reader-violet) }
+body .lm6 :is(.entry > .sense, .subsense):has(> .sensenum) {
+  display: block; position: relative; padding: 0 0 0 30px; margin-top: 14px;
+}
+body .lm6 .entry > .sense + a + .sense { border-top: 1px solid var(--line); padding-top: 16px }
+body .lm6 :is(.entry > .sense, .subsense) > .sensenum {
+  position: absolute; left: 0; margin: 0; font: 600 16px/25px -apple-system, sans-serif;
+}
+body .lm6 .sense .example expen { text-indent: 0 }
+body .lm6 .sense .example expen > .voice { position: static }
+body .lm6 .sense .example:has(expen > .voice) { padding-left: 8px !important }
+body .lm6 .sense .folio-gloss { display: block; color: var(--ink); font-size: 16.5px }
+body .lm6 :is(.sense, .subsense) > .def { display: block; color: var(--reader-body) }
+body .collins_en_cn .caption > .text_blue { color: var(--ink) !important; font-size: 16.5px }
+body .collins_en_cn .caption .num { color: var(--reader-violet) !important; font-size: 15px !important }
+body .collins_en_cn:first-child { margin-top: 0 !important }

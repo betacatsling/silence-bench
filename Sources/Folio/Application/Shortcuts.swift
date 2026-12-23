@@ -141,11 +141,6 @@ struct Shortcuts {
     return key
   }
 
-  func help(_ action: ShortcutAction, title: String? = nil, studying: Bool = false) -> String {
-    let key = studying ? self[action] : menuKey(action)
-    return (title ?? action.title) + (key.map { " " + $0.displayName } ?? "")
-  }
-
   // Leave Command combinations for word actions to the native menu. Single keys
   // are local to study so they never interfere with typing or list navigation.
   func studyAction(for key: KeyboardShortcut, revealed: Bool) -> ShortcutAction? {
