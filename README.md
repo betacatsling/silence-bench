@@ -16,6 +16,8 @@ Silence Bench is a native macOS vocabulary app built with SwiftUI. Import your o
 2. 选中一本词书或其中一篇，按 ⌘↩ 开始。本轮优先安排到期词，再加入新词。
 3. 先看英文例句，按空格看释义。翻面后按 ← 选「忘了」，按 → 选「记得」。每次选择都会保存。按 ⌘L 返回资料库。
 
+在资料库或翻面后的学习卡上，点「笔记」正文就能直接修改。没有笔记时，点「添加笔记…」开始写。点「完成」、点到别处或切换卡片都会自动保存。笔记只改动当前词条，同一拼写在其他词书里的笔记和复习进度不受影响。
+
 ![学习界面，单词和原句居中，顶部显示本轮进度](docs/images/review.png)
 
 ## 应用内更新
@@ -30,7 +32,7 @@ Silence Bench is a native macOS vocabulary app built with SwiftUI. Import your o
 
 按 ⌘, 切换中英文界面、外观、每轮词数、进度显示和例句显示。切换界面语言不会改写词书和词典原文。
 
-点击「美」或「英」对比发音。例句按默认口音朗读，右键可临时切换。标准版使用 macOS 系统语音，音色取决于本机安装的语音。可选的本地模型见下方构建说明。
+点击「美」或「英」对比发音。点击英文例句末尾的喇叭朗读整句，右键可临时切换口音。标准版使用 macOS 系统语音，音色取决于本机安装的语音。可选的本地模型见下方构建说明。
 
 ### 快捷键
 
@@ -53,7 +55,7 @@ Silence Bench is a native macOS vocabulary app built with SwiftUI. Import your o
 
 ## 个人星级和单词本
 
-词典中词头下方的五颗星只表示个人星级，默认为 0。点击第几颗星就标为几星，再点当前亮起的最后一颗即可清零。同一拼写在不同词书和词典中共用一个星级，忽略大小写和首尾空格。不同词形、短语分开记录。
+词典词头旁的五颗星只表示个人星级，默认为 0。点击第几颗星就标为几星，再点当前亮起的最后一颗即可清零。同一拼写在不同词书和词典中共用一个星级，忽略大小写和首尾空格。不同词形、短语分开记录。
 
 左栏「单词本」按星级从高到低列出已打星的词，支持搜索、按星级筛选和移出。查到的新词也可以直接打星。个人星级不会创建学习卡、改变复习安排或改写原词典。原来词书里的星标以「收藏单词」和书签图标保留。完整 JSON 备份包含个人星级。
 
@@ -74,6 +76,8 @@ Silence Bench is a native macOS vocabulary app built with SwiftUI. Import your o
 ## 词典与词书
 
 词书决定背什么，词典提供可在不同词书复用的释义。右侧查词不会改写个人卡片。
+
+对于能识别结构的双语词典，应用会分行显示中英文释义，并在例句中突出当前单词。新牛津的部分词条还可以点击「细分义项」展开或收起更多解释和例句。
 
 - 系统词典通过 macOS Dictionary Services 返回当前启用的词典释义。显示内容取决于系统词典顺序。点击箭头可进入系统词典应用查看其他来源。
 - [WordNet 3.0](https://wordnet.princeton.edu/) 提供英文释义和同义词。随应用附带 147,306 个不同词头、206,941 条词义记录。用 Tools/wordnet.py 和 [NLTK 数据包](https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip) 重建，许可在 Resources/WordNet-LICENSE.txt。
