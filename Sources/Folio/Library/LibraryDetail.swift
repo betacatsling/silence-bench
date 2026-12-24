@@ -51,7 +51,6 @@ struct BookmarkControl: View {
       store.star(entry)
     }
     .foregroundStyle(entry.starred ? Color.indigo : Color.secondary)
-    .symbolEffect(.bounce, value: entry.starred)
     .accessibilityIdentifier("folio.bookmark")
   }
 }

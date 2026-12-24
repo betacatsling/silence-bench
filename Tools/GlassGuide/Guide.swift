@@ -134,7 +134,7 @@ struct Guide: View {
         }.controlSurface()
         ReadingTabs(reading: reading) {
           reading.toggle()
-          explanation = "松手后选中块回弹到对应位置。应用里的文章和词汇列表也会随之切换。"
+          explanation = "松手后选中块滑到对应位置。应用里的文章和词汇列表也会随之切换。"
         }
         ToolGroup {
           IconAction(symbol: "doc.on.doc", title: "复制") {

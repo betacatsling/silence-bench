@@ -5,8 +5,16 @@ struct AppCommands: Commands {
   @ObservedObject var updates: UpdateController
   @ObservedObject var settings: AppSettings
 
+  @FocusedBinding(\.librarySidebarHidden) private var sidebarHidden
+
   var body: some Commands {
-    SidebarCommands()
+    CommandGroup(before: .sidebar) {
+      Button(sidebarHidden == true ? L("显示边栏", "Show Sidebar") : L("隐藏边栏", "Hide Sidebar")) {
+        sidebarHidden?.toggle()
+      }
+      .keyboardShortcut("s", modifiers: [.control, .command])
+      .disabled(sidebarHidden == nil)
+    }
     CommandGroup(after: .appInfo) {
       Button(updates.phase.title, action: updates.perform)
         .disabled(updates.phase.busy || (updates.phase.actionable && !store.canRestart))

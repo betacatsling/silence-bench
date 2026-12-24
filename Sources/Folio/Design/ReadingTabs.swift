@@ -1,28 +1,22 @@
 import SwiftUI
 
-/// A single control follows the active pane. Both panes reserve its space,
-/// but only the overlay presents buttons and owns the moving selection.
-struct ReadingTabSlot: View {
-  let reading: Bool
-  var body: some View {
-    Color.clear.frame(width: ReadingTabs.width, height: ControlMetrics.height)
-      .anchorPreference(key: ReadingTabAnchors.self, value: .center) { [reading: $0] }
-      .allowsHitTesting(false).accessibilityHidden(true)
-  }
-}
-
-struct ReadingTabAnchors: PreferenceKey {
-  static var defaultValue: [Bool: Anchor<CGPoint>] { [:] }
-  static func reduce(value: inout [Bool: Anchor<CGPoint>], nextValue: () -> [Bool: Anchor<CGPoint>])
-  {
-    value.merge(nextValue()) { _, next in next }
-  }
-}
-
 struct ReadingTabs: View {
   let reading: Bool
   let switchMode: () -> Void
-  static let width: CGFloat = 114
+  nonisolated static let width: CGFloat = 114
+  // The sidebar toggle takes the place of the collapsed column's header.
+  nonisolated static func minimumListWidth(sidebarHidden: Bool) -> CGFloat {
+    let margin = sidebarHidden ? ControlMetrics.windowInset : ControlMetrics.inset
+    let toggle = sidebarHidden ? ControlMetrics.height + ControlMetrics.spacing : 0
+    return margin + toggle + width + ControlMetrics.height + 2 * ControlMetrics.spacing
+      + ControlMetrics.inset
+  }
+
+  nonisolated static func minimumReaderWidth(sidebarHidden: Bool) -> CGFloat {
+    minimumListWidth(sidebarHidden: sidebarHidden) + 2 * ControlMetrics.height + 8
+      + ControlMetrics.spacing
+  }
+
   private let track = LiquidTrack(count: 2, width: width, inset: 3)
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.isEnabled) private var enabled
@@ -47,8 +41,8 @@ struct ReadingTabs: View {
     }
     .padding(3)
     .background(alignment: .leading) {
-      LiquidHighlight(track: track, position: drag ?? target, selected: true)
-        .animation(reduceMotion || drag != nil ? nil : .snappy(duration: 0.32), value: target)
+      LiquidHighlight(track: track, position: drag ?? target, selected: true, dragging: drag != nil)
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
     .contentShape(Capsule())
     .controlSurface()
@@ -56,7 +50,9 @@ struct ReadingTabs: View {
       // The top part of the bar sits in the macOS title-bar drag region.
       // Keep the native buttons for keyboard and accessibility actions.
       TabPointer { x in
-        if enabled && !reduceMotion { drag = x.map(track.position) }
+        guard enabled, !reduceMotion else { return }
+        let next = x.map(track.position)
+        if next != drag { drag = next }
       } commit: { x in
         guard enabled else { return }
         if track.position(at: x).rounded() != target { switchMode() }

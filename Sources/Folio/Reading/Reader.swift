@@ -13,7 +13,7 @@ struct Reader<Words: View, Detail: View>: View {
     return store.article(id)
   }
   @Binding var sidebarHidden: Bool
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  let showsTabs: Bool
   @ViewBuilder let words: Words
   @ViewBuilder let detail: Detail
   @LocalState private var query = ""
@@ -34,7 +34,9 @@ struct Reader<Words: View, Detail: View>: View {
 
   var body: some View {
     let mark = selected
-    ReadingSplit(reading: article != nil, inspecting: inspector && mark != nil) {
+    ReadingSplit(
+      reading: article != nil, inspecting: inspector && mark != nil, sidebarHidden: sidebarHidden
+    ) {
       if !store.studying { words }
     } detail: {
       if !store.studying { detail }
@@ -49,26 +51,28 @@ struct Reader<Words: View, Detail: View>: View {
       if let displayed, inspector, let mark {
         WordInspector(
           article: displayed, mark: mark,
-          goBack: { jump = ReadingJump(range: mark.range) }, finish: { picked = nil }
+          goBack: { jump = ReadingJump(range: mark.range, indicate: true) },
+          finish: { picked = nil }
         ).id(mark.id)
       }
     }
-    .overlayPreferenceValue(ReadingTabAnchors.self) { slots in
-      let reading = article != nil
-      GeometryReader { proxy in
-        if let anchor = slots[reading] {
-          ReadingTabs(reading: reading) {
+    .overlay(alignment: .topLeading) {
+      HStack(spacing: ControlMetrics.spacing) {
+        if sidebarHidden { SidebarToggle(hidden: $sidebarHidden) }
+        if article != nil || showsTabs {
+          ReadingTabs(reading: article != nil) {
             if let article {
               store.showVocabulary(article, selected: selected?.entryID)
             } else if let book = store.scope.book {
               store.showReader(book)
             }
           }
-          .disabled(!reading && store.importingBook)
-          .position(proxy[anchor])
-          .animation(reduceMotion ? nil : .easeInOut(duration: 0.30), value: reading)
+          .disabled(article == nil && store.importingBook)
         }
       }
+      .glassGroup()
+      .padding(.leading, sidebarHidden ? ControlMetrics.windowInset : ControlMetrics.inset)
+      .frame(height: ControlMetrics.barHeight)
     }
     .ignoresSafeArea(.container, edges: .top)
     .onChange(of: store.reading, initial: true) { _, point in
@@ -113,9 +117,8 @@ struct Reader<Words: View, Detail: View>: View {
 
   private func controls(_ article: ReadingArticle) -> some View {
     ControlBar(avoidsWindowButtons: sidebarHidden) {
-      if sidebarHidden {
-        SidebarToggle(hidden: $sidebarHidden)
-      }
+      if sidebarHidden { Color.clear.frame(width: ControlMetrics.height) }
+      Color.clear.frame(width: ReadingTabs.width)
       IconAction(symbol: "books.vertical", title: L("文章目录", "Articles")) {
         directoryOpen = true
       }.controlSurface()
@@ -123,8 +126,6 @@ struct Reader<Words: View, Detail: View>: View {
           directory(article).frame(width: 290, height: 420)
         }
         .keyboardShortcut(store.reading == nil ? nil : settings.shortcuts[.search])
-      Spacer(minLength: 0)
-      ReadingTabSlot(reading: true)
       Spacer(minLength: 0)
       ToolGroup {
         ToolMenu(symbol: "textformat.size", title: L("字号与场景", "Text size and sections")) {
@@ -137,7 +138,7 @@ struct Reader<Words: View, Detail: View>: View {
             Section(L("跳到场景", "Go to section")) {
               ForEach(sections, id: \.range.location) { section in
                 Button(article.string(section.range)) {
-                  jump = ReadingJump(range: section.range)
+                  jump = ReadingJump(range: section.range, indicate: true)
                 }
               }
             }

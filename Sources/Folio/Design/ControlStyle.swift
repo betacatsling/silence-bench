@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum ControlMetrics {
+  static let spacing: CGFloat = 6
   static let height: CGFloat = 34
   static let barHeight: CGFloat = 54
   static let inset: CGFloat = 16
@@ -16,7 +17,7 @@ struct ControlBar<Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {
-    HStack(spacing: 6) { content }
+    HStack(spacing: ControlMetrics.spacing) { content }
       .glassGroup()
       .padding(.leading, avoidsWindowButtons ? ControlMetrics.windowInset : ControlMetrics.inset)
       .padding(.trailing, ControlMetrics.inset)
@@ -65,13 +66,12 @@ struct ToolActionStyle: ButtonStyle {
         in: Capsule()
       )
       .opacity(enabled ? 1 : 0.55)
-      .onHover { hovering = $0 }
+      .onHover { if !grouped { hovering = $0 } }
   }
 }
 
 struct ToolGroup<Content: View>: View {
   @ViewBuilder let content: Content
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @LocalState private var hover: CGFloat?
   @LocalState private var width: CGFloat = 0
 
@@ -91,7 +91,7 @@ struct ToolGroup<Content: View>: View {
       .background(alignment: .leading) {
         if let hover {
           LiquidHighlight(track: track, position: hover)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.23), value: hover)
+            .allowsHitTesting(false).accessibilityHidden(true)
         }
       }
       .contentShape(Capsule())
@@ -162,7 +162,13 @@ struct SearchControl: View {
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
       TextField(prompt, text: $query).textFieldStyle(.plain)
-        .focused(focused).onAppear { focused.wrappedValue = true }
+        .focused(focused)
+        .task {
+          // Wait for the newly inserted field to join the window's responder chain.
+          await Task.yield()
+          guard !Task.isCancelled else { return }
+          focused.wrappedValue = true
+        }
         .onExitCommand(perform: close)
       if alwaysShowClear || !query.isEmpty {
         Button(action: clear) {

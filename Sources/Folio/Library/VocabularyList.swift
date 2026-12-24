@@ -31,14 +31,14 @@ struct VocabularyList: View {
         }
       }
       .listStyle(.inset).scrollContentBackground(.hidden)
-      .onAppear {
-        if let id = store.selection {
-          DispatchQueue.main.async { proxy.scrollTo(id) }
-        }
+      .task(id: store.selection) {
+        // Let NSTableView finish its selection delegate before scrolling.
+        await Task.yield()
+        if !Task.isCancelled, let id = store.selection { proxy.scrollTo(id) }
       }
-      .onChange(of: store.selection) { _, id in
-        if let id { proxy.scrollTo(id) }
-      }
+      // Keep a stable list while typing. Switching between filtered results and
+      // the full collection must not insert rows into the outgoing native list.
+      .id(store.query.isEmpty)
     }
   }
 }

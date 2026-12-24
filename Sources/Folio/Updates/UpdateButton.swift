@@ -3,6 +3,7 @@ import SwiftUI
 struct SidebarSettings: View {
   @EnvironmentObject private var updates: UpdateController
   @EnvironmentObject private var store: Store
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @LocalState private var hovering = false
   @LocalState private var showingResult = false
 
@@ -39,12 +40,12 @@ struct SidebarSettings: View {
     }
     .frame(minHeight: 20).contentShape(Rectangle())
     .onHover { hovering = $0 }
-    .animation(.easeOut(duration: 0.15), value: hovering)
+    .animation(Motion.feedback.animation(reduced: reduceMotion), value: hovering)
     .task(id: phase) {
       showingResult = phase.isFeedback
       guard showingResult else { return }
       do { try await Task.sleep(for: .seconds(3)) } catch { return }
-      withAnimation { showingResult = false }
+      withAnimation(Motion.feedback.animation(reduced: reduceMotion)) { showingResult = false }
     }
     if phase.needsRow {
       Button(action: updates.perform) {

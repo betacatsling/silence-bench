@@ -2,12 +2,14 @@ import SwiftUI
 
 struct ReadingJump: Equatable {
   let range: NSRange
+  var indicate = false
   let nonce = UUID()
 }
 
 /// The view owns selection and scrolling. A dictionary refresh must not
 /// recompose text, change offsets, or move the insertion point.
 struct ReadingText: NSViewRepresentable {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let article: ReadingArticle
   let active: UUID?
   let jump: ReadingJump?
@@ -57,14 +59,15 @@ struct ReadingText: NSViewRepresentable {
       view.needsLayout = true
       view.textStorage?.setAttributedString(styledText(portrait: portrait != nil))
       view.knownMarks = []
-      view.active = nil
+      view.activeRange = nil
       if fresh {
         view.lastJump = nil
         view.setSelectedRange(NSRange(location: 0, length: 0))
         view.scroll(.zero)
       }
     }
-    if view.knownMarks != article.marks || view.active != active {
+    let marksChanged = view.knownMarks != article.marks
+    if marksChanged {
       let all = NSRange(location: 0, length: article.text.utf16.count)
       let manager = view.layoutManager
       for key: NSAttributedString.Key in [.underlineStyle, .underlineColor, .backgroundColor] {
@@ -76,17 +79,25 @@ struct ReadingText: NSViewRepresentable {
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .underlineColor: NSColor(accent),
           ], forCharacterRange: mark.range)
-        if mark.id == active {
-          manager?.addTemporaryAttribute(
-            .backgroundColor, value: NSColor(accent).withAlphaComponent(0.17),
-            forCharacterRange: mark.range)
-        }
       }
       view.knownMarks = article.marks
+      view.activeRange = nil
+    }
+    if marksChanged || view.active != active {
+      if let old = view.activeRange {
+        view.layoutManager?.removeTemporaryAttribute(.backgroundColor, forCharacterRange: old)
+      }
       view.active = active
+      view.activeRange = active.flatMap { id in article.marks.first { $0.id == id }?.range }
+      if let range = view.activeRange {
+        view.layoutManager?.addTemporaryAttribute(
+          .backgroundColor, value: NSColor(accent).withAlphaComponent(0.17),
+          forCharacterRange: range)
+      }
     }
     if let jump, view.lastJump != jump {
       view.lastJump = jump
+      (scroll as? ReadingScroll)?.reduceMotion = reduceMotion
       (scroll as? ReadingScroll)?.pendingJump = jump
       scroll.needsLayout = true
     }
@@ -96,6 +107,7 @@ struct ReadingText: NSViewRepresentable {
   /// the glyphs after layout so an initial jump is not lost to the first resize.
   final class ReadingScroll: NSScrollView {
     var pendingJump: ReadingJump?
+    var reduceMotion = false
     override func layout() {
       super.layout()
       guard let jump = pendingJump, let view = documentView as? PassageView,
@@ -111,7 +123,7 @@ struct ReadingText: NSViewRepresentable {
       let top = min(y, max(0, view.frame.height - contentSize.height))
       contentView.scroll(to: NSPoint(x: 0, y: top))
       reflectScrolledClipView(contentView)
-      view.showFindIndicator(for: jump.range)
+      if jump.indicate && !reduceMotion { view.showFindIndicator(for: jump.range) }
     }
   }
 
@@ -188,6 +200,7 @@ struct ReadingText: NSViewRepresentable {
     var knownMarks = [ReadingMark]()
     var fontSize: Double = 0
     var active: UUID?
+    var activeRange: NSRange?
     var lastJump: ReadingJump?
     var choose: ((NSRange) -> Void)?
     private var pending: Int?

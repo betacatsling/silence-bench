@@ -207,7 +207,7 @@ struct SidebarToggle: View {
   var body: some View {
     let title = hidden ? L("显示边栏", "Show Sidebar") : L("隐藏边栏", "Hide Sidebar")
     IconAction(symbol: "sidebar.left", title: title) {
-      withAnimation { hidden.toggle() }
+      hidden.toggle()
     }.controlSurface()
   }
 

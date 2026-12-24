@@ -58,11 +58,13 @@ flowchart TD
 
 [GlassTheme](../Sources/Folio/Design/GlassAppearance.swift) 根据偏好和系统「降低透明度」生成有效材质。macOS 26 支持清透玻璃，主按钮保留着色。旧系统使用标准材质。开启「减弱动态效果」时禁用玻璃交互动画和阅读切换动画。
 
-[ReadingTabs](../Sources/Folio/Design/ReadingTabs.swift) 在两栏的工具栏里各预留一个位置。Reader 只显示一个切换条，按当前模式读取对应位置，选中项因此可以在切换时连续滑动。[LiquidTrack](../Sources/Folio/Design/LiquidTrack.swift) 将横坐标映射到按钮位置，控制选中项和悬停高光的伸展与回弹。工具组共用一层原生玻璃，按钮的点击区域保持固定。减弱动态效果开启时直接切换。
+[ReadingTabs](../Sources/Folio/Design/ReadingTabs.swift) 由 Reader 固定在工具栏左侧。阅读和词汇共用同一组按钮，切换时只有内部高光滑动。[LiquidTrack](../Sources/Folio/Design/LiquidTrack.swift) 将横坐标映射到按钮位置，控制选中项和悬停高光的轻微伸展和减速停靠。工具组共用一层原生玻璃，按钮的点击区域保持固定。减弱动态效果开启时直接切换。
 
 在 macOS 26 或更新版本的 Apple Silicon Mac 上，运行 `./Tools/GlassGuide/build.zsh` 生成 `Preview/Silence Bench · 玻璃图鉴.app`。图鉴直接编译 Design 组件和复习按钮，仅修改示例状态，不加载词库。可以在图鉴里比较深浅外观、移动背景，试用切换条和工具组。
 
-[ReadingSplit](../Sources/Folio/Reading/ReadingSplit.swift) 让两种模式共用侧栏与分隔线，文本按目标宽度排版。往返同一篇文章时保留筛选和词汇列表，隐藏的控件不接收点击。词汇栏宽度和阅读字号保存在本机。
+[ReadingSplit](../Sources/Folio/Reading/ReadingSplit.swift) 让两种模式共用一条分隔线。切换时按目标宽度排版，裁切原文并平移右栏。往返同一篇文章时保留筛选和词汇列表，隐藏的控件不接收点击。词汇栏宽度和阅读字号保存在本机。
+
+[Motion](../Sources/Folio/Design/Motion.swift) 统一三档时长。悬停反馈为 115 ms，切换条为 170 ms，分栏和侧栏为 225 ms。[PaneMotion](../Sources/Folio/Reading/PaneMotion.swift) 让 SwiftUI 按目标宽度布局，Core Animation 只移动分栏图层和遮罩。[LibrarySplit](../Sources/Folio/Library/LibrarySplit.swift) 保留系统可拖动的分隔线，点击收放按钮时整体平移侧栏和内容。分栏、侧栏和玻璃选中块按所在屏幕的刷新率请求帧率，反向时从屏幕上的当前位置接续。拖动直接跟手，松手后再停靠。学习翻面、评分和撤销即时生效。系统开启「减弱动态效果」时关闭自定义过渡。普通选词只更新前后两处背景色，显式定位原文时才使用系统查找提示。
 
 ## 数据约束
 

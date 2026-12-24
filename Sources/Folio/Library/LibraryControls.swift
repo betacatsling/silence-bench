@@ -4,34 +4,32 @@ struct ListHeading: View {
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
   let expandedBook: String?
-  @LocalState var searching = false
+  let sidebarHidden: Bool
+  let showsTabs: Bool
+  @Binding var searching: Bool
   @FocusState var focused: Bool
+
+  private func openSearch() {
+    if searching { focused = true } else { searching = true }
+  }
 
   private func closeSearch() {
     store.query = ""
     searching = false
   }
 
-  private var readerBook: String? {
-    guard !searching, store.query.isEmpty, let book = store.scope.book,
-      store.hasArticles(in: book)
-        || store.visible.contains(where: { !$0[Entry.sourcePathKey].isEmpty })
-    else { return nil }
-    return book
-  }
-
   var body: some View {
     let summary = searching ? nil : store.openBookCounts(expandedBook)?.summary
-    let reader = readerBook
     VStack(spacing: 0) {
-      ControlBar {
+      ControlBar(avoidsWindowButtons: sidebarHidden) {
+        if sidebarHidden { Color.clear.frame(width: ControlMetrics.height) }
         if searching || !store.query.isEmpty {
           SearchControl(
             prompt: L("搜索", "Search"), query: $store.query, focused: $focused,
             alwaysShowClear: true, clear: closeSearch, close: closeSearch)
         } else {
-          if reader != nil {
-            ReadingTabSlot(reading: false)
+          if showsTabs {
+            Color.clear.frame(width: ReadingTabs.width)
           } else {
             VStack(alignment: .leading, spacing: 2) {
               Text(store.scope.title).font(
@@ -49,20 +47,19 @@ struct ListHeading: View {
           }
           Spacer(minLength: 0)
           IconAction(symbol: "magnifyingglass", title: ShortcutAction.search.title) {
-            searching = true
+            openSearch()
           }
           .controlSurface()
         }
       }
       .background(
-        Button("") {
-          searching = true
-          focused = true
-        }.keyboardShortcut(store.reading == nil ? settings.shortcuts[.search] : nil)
-          .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        Button("", action: openSearch).keyboardShortcut(
+          store.reading == nil ? settings.shortcuts[.search] : nil
+        )
+        .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
       )
       .onChange(of: store.scope) { searching = false }
-      if reader != nil, let summary {
+      if showsTabs, let summary {
         bookSummary(summary).frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, 17).padding(.bottom, 9)
       }

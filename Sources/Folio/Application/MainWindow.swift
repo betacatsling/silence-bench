@@ -2,32 +2,33 @@ import SwiftUI
 
 struct MainWindow: View {
   @EnvironmentObject private var store: Store
+  @LocalState private var searching = false
   @LocalState private var sidebarHidden = false
   @LocalState private var disclosure = SidebarDisclosure()
 
-  private var columns: Binding<NavigationSplitViewVisibility> {
-    Binding(
-      get: { sidebarHidden ? .detailOnly : .all },
-      set: { sidebarHidden = $0 == .detailOnly || $0 == .doubleColumn }
-    )
+  private var showsTabs: Bool {
+    guard !searching, store.query.isEmpty, let book = store.scope.book else { return false }
+    return store.hasArticles(in: book)
+      || store.visible.contains { !$0[Entry.sourcePathKey].isEmpty }
   }
 
   var body: some View {
+    let tabs = showsTabs
     Group {
       if store.isShowingStudy {
         Session().id(store.runID)
       } else {
-        NavigationSplitView(columnVisibility: columns) {
+        LibrarySplit(hidden: $sidebarHidden) {
           LibrarySidebar(disclosure: $disclosure, sidebarHidden: $sidebarHidden)
-            .navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 350)
         } detail: {
           Reader(
             article: store.reading.flatMap { store.article($0.articleID) },
-            sidebarHidden: $sidebarHidden
+            sidebarHidden: $sidebarHidden, showsTabs: tabs
           ) {
             VStack(spacing: 0) {
-              if sidebarHidden { SidebarToggle(hidden: $sidebarHidden).bar() }
-              ListHeading(expandedBook: disclosure.expandedBook)
+              ListHeading(
+                expandedBook: disclosure.expandedBook, sidebarHidden: sidebarHidden,
+                showsTabs: tabs, searching: $searching)
               if store.scope == .notebook { NotebookList() } else { VocabularyList() }
             }
           } detail: {

@@ -5,62 +5,65 @@ import SwiftUI
 struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>: View {
   let reading: Bool
   let inspecting: Bool
+  let sidebarHidden: Bool
   @ViewBuilder let words: Words
   @ViewBuilder let detail: Detail
   @ViewBuilder let text: TextPane
   @ViewBuilder let inspector: Inspector
 
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("wordListWidth") private var listWidth = 246.0
   @GestureState private var drag: CGFloat = 0
 
   var body: some View {
-    let motion: Animation? = reduceMotion ? nil : .easeInOut(duration: 0.30)
     GeometryReader { geo in
       let width = geo.size.width
-      let range = 198.0...max(198, min(380, width - 350))
+      // Reserve the traffic lights, sidebar toggle, two tabs and search in one row.
+      let minimum = ReadingTabs.minimumListWidth(sidebarHidden: sidebarHidden)
+      let range = minimum...max(minimum, min(380, width - 350))
       let base = min(range.upperBound, max(range.lowerBound, listWidth))
       let list = min(range.upperBound, max(range.lowerBound, base + drag))
-      let side = min(465, max(310, width * 0.40))
+      let maxInspector = max(
+        0, width - ReadingTabs.minimumReaderWidth(sidebarHidden: sidebarHidden) - 1)
+      let side = min(465, max(310, width * 0.40), maxInspector)
       let bodyWidth = inspecting ? max(0, width - side - 1) : width
       let split = reading ? bodyWidth : list
       let paper = Color(nsColor: .textBackgroundColor)
 
       ZStack(alignment: .leading) {
-        text
-          .frame(width: bodyWidth, height: geo.size.height)
-          .clipped()
-          .allowsHitTesting(reading)
-          .accessibilityHidden(!reading)
-
+        // Keep the native list and search field in the window's responder chain.
         words
           .frame(width: list, height: geo.size.height)
           .background(Color(nsColor: .windowBackgroundColor))
-          .clipped()
           .allowsHitTesting(!reading)
           .accessibilityHidden(reading)
-          .offset(x: reading ? -list : 0)
-          .animation(motion, value: reading)
 
-        // Retain both text layouts during a reversal. Only the column's
-        // position animates. Neither the controls nor the text cross-fade.
-        ZStack(alignment: .leading) {
-          detail
-            .frame(width: max(0, width - list - 1), height: geo.size.height)
-            .paneVisible(!reading)
-          inspector
-            .frame(width: side, height: geo.size.height)
-            .paneVisible(reading && inspecting)
+        PaneMotion(effect: .reveal, reading: reading, destination: reading ? 0 : list) {
+          text
+            .frame(width: bodyWidth, height: geo.size.height)
+            .background(paper)
         }
-        .frame(width: width, height: geo.size.height, alignment: .leading)
-        .background(paper)
-        .overlay(alignment: .leading) {
-          Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
-            .background(paper).offset(x: -1)
+        .frame(width: bodyWidth, height: geo.size.height)
+        .allowsHitTesting(reading)
+        .accessibilityHidden(!reading)
+
+        PaneMotion(effect: .translate, reading: reading, destination: split) {
+          ZStack(alignment: .leading) {
+            detail
+              .frame(width: max(0, width - list - 1), height: geo.size.height)
+              .paneVisible(!reading)
+            inspector
+              .frame(width: side, height: geo.size.height)
+              .paneVisible(reading && inspecting)
+          }
+          .frame(width: width, height: geo.size.height, alignment: .leading)
+          .background(paper)
+          .overlay(alignment: .leading) {
+            Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+              .background(paper)
+          }
         }
-        .geometryGroup()
-        .offset(x: split + 1)
-        .animation(motion, value: reading)
+        .frame(width: width, height: geo.size.height)
+        .offset(x: split)
 
         if !reading {
           Color.clear.frame(width: 9)
