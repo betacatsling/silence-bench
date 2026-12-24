@@ -14,6 +14,7 @@ struct NewWord: View {
           .title3.bold())
         Spacer()
         Button(L("取消", "Cancel")) { s.panel = nil }.keyboardShortcut(.cancelAction)
+          .buttonStyle(ActionStyle(prominent: false, compact: true))
         Button(L("保存", "Save")) {
           entry.book = entry.book.clean
           entry["word"] = entry.word.clean
@@ -28,7 +29,7 @@ struct NewWord: View {
             s.selection = entry.id
             s.panel = nil
           } catch { message = error.localizedDescription }
-        }.keyboardShortcut("s").buttonStyle(.borderedProminent).disabled(
+        }.keyboardShortcut("s").buttonStyle(ActionStyle(compact: true)).disabled(
           entry.word.clean.isEmpty || entry.book.clean.isEmpty)
       }.padding()
       if !message.isEmpty { Text(message).foregroundStyle(.orange) }

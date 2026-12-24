@@ -56,15 +56,6 @@ struct NotebookExcerpt: Codable, Identifiable, Equatable {
     return entryID == other.entryID
   }
 
-  func card(word: String) -> Entry {
-    Entry(
-      id: id, book: "单词本",
-      data: [
-        "word": word, "source": source, "example": example, "translation": translation,
-        "meaning": meaning, "note": note,
-      ].filter { !$0.value.isEmpty })
-  }
-
   static func from(_ e: Entry) -> NotebookExcerpt {
     NotebookExcerpt(
       entryID: e.id,

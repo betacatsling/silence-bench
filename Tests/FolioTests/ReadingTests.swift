@@ -1,5 +1,6 @@
 import FSRS
 import Foundation
+import SQLite3
 import XCTest
 
 @testable import Folio
@@ -163,7 +164,7 @@ final class ReadingTests: XCTestCase {
     XCTAssertEqual(try LibraryDatabase(folder: folder).load().personalStars("along the bank"), 4)
   }
 
-  @MainActor func testNotebookExcerptsSurviveRatingReopenAndPractice() throws {
+  @MainActor func testNotebookExcerptsSurviveRatingReopenAndEditing() throws {
     let (source, rows) = try sample()
     var a = source
     let mark = a.marks[0]
@@ -175,11 +176,11 @@ final class ReadingTests: XCTestCase {
     let s = Store(folder: folder)
     try s.commit(Library(entries: rows, articles: [a]))
     s.addToNotebook("walk", excerpt: first)
-    s.setExcerpt("walk", source: first, key: \.meaning, text: "步行")
-    s.setExcerpt("walk", source: first, key: \.note, text: "First")
+    try s.setExcerpt("walk", source: first, key: \.meaning, text: "步行")
+    try s.setExcerpt("walk", source: first, key: \.note, text: "First")
     s.mark("walk", 4)
     s.addToNotebook("walk", excerpt: other)
-    s.setExcerpt("walk", source: other, key: \.note, text: "Second")
+    try s.setExcerpt("walk", source: other, key: \.note, text: "Second")
     s.addToNotebook("walk", excerpt: first)
     let copy = Store(folder: folder)
     let item = try XCTUnwrap(copy.library.notebook?["walk"])
@@ -193,21 +194,42 @@ final class ReadingTests: XCTestCase {
     let backup = try JSONEncoder().encode(copy.library)
     XCTAssertEqual(try Library.decode(backup).notebook, copy.library.notebook)
     copy.scope = .notebook
-    copy.start()
-    XCTAssertEqual(copy.current?["note"], "Second")
-    try copy.setNote("from practice", for: other.id)
-    XCTAssertEqual(copy.library.notebook?["walk"]?.saved(other)?.note, "from practice")
+    XCTAssertFalse(copy.canStart)
+    try copy.setExcerpt("walk", source: other, key: \.note, text: "edited")
+    XCTAssertEqual(copy.library.notebook?["walk"]?.saved(other)?.note, "edited")
+    XCTAssertEqual(copy.library.notebook?["walk"]?.saved(first)?.note, "First")
     XCTAssertEqual(copy.library.entries, rows)
-    copy.browse()
     copy.readExcerpt(first)
     XCTAssertEqual(copy.reading?.selection, first.range)
+  }
+
+  @MainActor func testExcerptNoteCanRetryAfterWriteFailure() throws {
+    let store = Store(folder: folder)
+    let excerpt = NotebookExcerpt(note: "original")
+    store.addToNotebook("walk", excerpt: excerpt)
+    store.scope = .notebook
+    XCTAssertFalse(store.canStart)
+    var db: OpaquePointer?
+    XCTAssertEqual(sqlite3_open(folder.appending(path: "Library.sqlite").path, &db), SQLITE_OK)
+    defer { sqlite3_close(db) }
+    let reject = """
+      CREATE TRIGGER reject BEFORE INSERT ON ratings
+      BEGIN SELECT RAISE(ABORT, 'write failure'); END
+      """
+    XCTAssertEqual(sqlite3_exec(db, reject, nil, nil, nil), SQLITE_OK)
+    XCTAssertThrowsError(try store.setExcerpt("walk", source: excerpt, key: \.note, text: "edited"))
+    XCTAssertEqual(store.library.notebook?["walk"]?.saved(excerpt)?.note, "original")
+    XCTAssertEqual(sqlite3_exec(db, "DROP TRIGGER reject", nil, nil, nil), SQLITE_OK)
+    try store.setExcerpt("walk", source: excerpt, key: \.note, text: "edited")
+    let saved = try LibraryDatabase(folder: folder).load().notebook?["walk"]?.saved(excerpt)
+    XCTAssertEqual(saved?.note, "edited")
   }
 
   @MainActor func testLegacyStarCanGainANoteWithoutAnyCard() throws {
     let s = Store(folder: folder)
     s.mark("hello", 3)
-    s.setExcerpt("hello", source: NotebookExcerpt(), key: \.meaning, text: "你好")
-    s.setExcerpt("hello", source: NotebookExcerpt(), key: \.note, text: "Greeting")
+    try s.setExcerpt("hello", source: NotebookExcerpt(), key: \.meaning, text: "你好")
+    try s.setExcerpt("hello", source: NotebookExcerpt(), key: \.note, text: "Greeting")
     let restored = try LibraryDatabase(folder: folder).load()
     XCTAssertEqual(restored.notebook?["hello"]?.excerpts?.count, 1)
     XCTAssertEqual(restored.notebook?["hello"]?.excerpts?.first?.meaning, "你好")

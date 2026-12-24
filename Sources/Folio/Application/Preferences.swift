@@ -10,6 +10,7 @@ func L(_ chinese: String, _ english: String) -> String {
 }
 
 struct Preferences: View {
+  @Binding var glassLevel: Double
   private let neuralVoices =
     VoicePack.current != nil
   @EnvironmentObject var s: Store
@@ -31,6 +32,7 @@ struct Preferences: View {
         } header: {
           Text(L("界面", "Interface"))
         }
+        GlassPreferences(level: $glassLevel)
         Section {
           Toggle(L("翻面前显示英文例句", "Show the example before revealing the answer"), isOn: $showExample)
         } header: {
@@ -87,6 +89,6 @@ struct Preferences: View {
         .tabItem { Label(L("词典", "Dictionaries"), systemImage: "character.book.closed") }.tag(2)
       ShortcutPreferences()
         .tabItem { Label(L("快捷键", "Shortcuts"), systemImage: "keyboard") }.tag(3)
-    }.frame(width: 490, height: 396)
+    }.frame(width: 500, height: 460)
   }
 }

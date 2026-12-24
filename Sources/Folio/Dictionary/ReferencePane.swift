@@ -16,7 +16,6 @@ struct ReferencePane: View {
   @LocalState private var hits = [DictionaryLookup]()
   @LocalState private var loaded: [String] = []
   @LocalState private var expandedSources = Set<String>()
-  @LocalState private var hoveringSource = false
 
   private var target: String { term.isEmpty ? word : term }
   private var query: [String] { [target] + s.dictionaries }
@@ -186,16 +185,10 @@ struct ReferencePane: View {
           .lineLimit(1).truncationMode(.middle)
         Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
       }
-      .foregroundStyle(hoveringSource ? accent : Color.secondary)
-      .padding(.horizontal, 7).frame(height: 26)
-      .background(accent.opacity(hoveringSource ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7))
-      .contentShape(Rectangle())
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 10).frame(height: 30)
     }
-    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-    .padding(.trailing, -7)
-    .onHover { hoveringSource = $0 }
-    .animation(.easeOut(duration: 0.12), value: hoveringSource)
-    .accessibilityLabel(label)
+    .controlMenu(label).controlSurface()
     .accessibilityIdentifier("folio.dictionary")
     .help(L("跳到词典或调整顺序", "Jump to a dictionary or change the order"))
   }

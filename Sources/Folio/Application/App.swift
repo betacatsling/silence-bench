@@ -6,6 +6,7 @@ var appDisplayName: String { L("空椅默录", "Silence Bench") }
 struct FolioApp: App {
   @StateObject private var store = Store()
   @StateObject private var updates = UpdateController()
+  @AppStorage("glassLevel") private var glassLevel = GlassAppearance.defaultLevel
   @AppStorage("appearance") var appearance = "system"
   var scheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
   var body: some Scene {
@@ -17,8 +18,11 @@ struct FolioApp: App {
           updates.start(store)
         }
         .environment(\.locale, store.uiLocale).preferredColorScheme(scheme)
+        .modifier(GlassTheme(level: glassLevel))
         .background(WindowAppearance())
-        .toolbarBackground(.hidden, for: .windowToolbar)
+        // An empty system toolbar covers the in-content controls in full screen.
+        // Keep the sidebar toggle in the content alongside the other actions.
+        .toolbarVisibility(.hidden, for: .windowToolbar)
         .ignoresSafeArea(.container, edges: .top)
     }
     .defaultSize(width: 1150, height: 740)
@@ -69,8 +73,11 @@ struct FolioApp: App {
       }
     }
     Settings {
-      Preferences().environmentObject(store).environment(\.locale, store.uiLocale)
-        .preferredColorScheme(scheme)
+      Preferences(glassLevel: $glassLevel).environmentObject(store).environment(
+        \.locale, store.uiLocale
+      )
+      .preferredColorScheme(scheme)
+      .modifier(GlassTheme(level: glassLevel))
     }
   }
 }
@@ -97,11 +104,10 @@ struct BookmarkControl: View {
       s.star(entry)
     } label: {
       Image(systemName: entry.starred ? "bookmark.fill" : "bookmark")
-        .font(.system(size: 16, weight: .medium))
+        .controlIcon()
         .foregroundStyle(entry.starred ? Color.indigo : Color.secondary)
         .symbolEffect(.bounce, value: entry.starred)
-        .frame(width: 32, height: 32).contentShape(Rectangle())
-    }.buttonStyle(.plain)
+    }.buttonStyle(ToolActionStyle())
       .help(title)
       .accessibilityLabel(title)
       .accessibilityIdentifier("folio.bookmark")
@@ -109,22 +115,37 @@ struct BookmarkControl: View {
 }
 
 struct Browser: View {
-  @LocalState private var columns: NavigationSplitViewVisibility = .automatic
+  @LocalState private var sidebarHidden = false
+
+  private var columns: Binding<NavigationSplitViewVisibility> {
+    Binding(
+      get: { sidebarHidden ? .detailOnly : .all },
+      set: { sidebarHidden = $0 == .detailOnly || $0 == .doubleColumn }
+    )
+  }
+
   @LocalState private var expandedBook: String?
   @EnvironmentObject var s: Store
 
   var body: some View {
     Group {
-      if let point = s.reading, let article = s.article(point.articleID) {
-        NavigationSplitView(columnVisibility: $columns) {
-          sidebar.navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 350)
-        } detail: {
-          Reader(article: article, collapsed: columns == .detailOnly)
-        }
-      } else if s.studying {
+      let article = s.reading.flatMap { s.article($0.articleID) }
+      if s.studying && article == nil {
         Session().id(s.runID)
       } else {
-        library
+        NavigationSplitView(columnVisibility: columns) {
+          sidebar.navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 350)
+        } detail: {
+          Reader(article: article, sidebarHidden: $sidebarHidden) {
+            VStack(spacing: 0) {
+              if sidebarHidden { sidebarToggle }
+              ListHeading(expandedBook: expandedBook)
+              if s.scope == .notebook { NotebookList() } else { list }
+            }
+          } detail: {
+            wordDetail
+          }
+        }
       }
     }
     .navigationTitle(appDisplayName)
@@ -224,57 +245,48 @@ struct Browser: View {
     }
 
   }
-  var library: some View {
-    NavigationSplitView(columnVisibility: $columns) {
-      sidebar.navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 350)
-    } content: {
-      VStack(spacing: 0) {
-        // With the sidebar collapsed this column owns the traffic lights and the sidebar toggle.
-        ListHeading(expandedBook: expandedBook).padding(.top, columns == .doubleColumn ? 38 : 0)
-        if s.scope == .notebook { NotebookList() } else { list }
-      }.ignoresSafeArea(.container, edges: .top)
-        .navigationSplitViewColumnWidth(min: 198, ideal: 246, max: 380)
-    } detail: {
-      VStack(spacing: 0) {
-        DetailControls().padding(.top, columns == .detailOnly ? 38 : 0)
-        Group {
-          if s.scope == .notebook {
-            NotebookDetail()
-          } else if let e = s.current {
-            ScrollViewReader { scroll in
-              ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                  Page(e: e)
-                  Divider()
-                  ReferencePane(word: e.word, scroll: scroll)
-                }.frame(maxWidth: 680, alignment: .leading)
-                  .padding(.horizontal, 38).padding(.vertical, 18).frame(maxWidth: .infinity)
-              }
-            }.id(e.id)
-          } else if s.library.entries.isEmpty {
-            ContentUnavailableView {
-              Label(L("开始收集单词", "Start your collection"), systemImage: "books.vertical")
-            } description: {
-              Text(L("导入自己的词书，或从内置词书开始。", "Import a book or choose a built-in collection."))
-            } actions: {
-              Button(L("导入独立词典…", "Import Dictionary…")) { s.addDictionary() }.disabled(s.indexing)
-              Button(L("导入词书…", "Import Book…")) { s.choose() }.buttonStyle(.borderedProminent)
-              Button(L("内置词书", "Built-in Books")) { s.panel = .catalog }
+  private var wordDetail: some View {
+    VStack(spacing: 0) {
+      DetailControls()
+      Group {
+        if s.scope == .notebook {
+          NotebookDetail()
+        } else if let e = s.current {
+          ScrollViewReader { scroll in
+            ScrollView {
+              VStack(alignment: .leading, spacing: 24) {
+                Page(e: e)
+                Divider()
+                ReferencePane(word: e.word, scroll: scroll)
+              }.frame(maxWidth: 680, alignment: .leading)
+                .padding(.horizontal, 38).padding(.vertical, 18).frame(maxWidth: .infinity)
             }
-          } else {
-            ContentUnavailableView(
-              s.scope == .due && s.query.clean.isEmpty
-                ? L("暂时没有到期词", "No reviews due") : L("没有匹配的单词", "No matching words"),
-              systemImage: s.scope == .due && s.query.clean.isEmpty
-                ? "checkmark.circle" : "text.magnifyingglass")
+          }.id(e.id)
+        } else if s.library.entries.isEmpty {
+          ContentUnavailableView {
+            Label(L("开始收集单词", "Start your collection"), systemImage: "books.vertical")
+          } description: {
+            Text(L("导入自己的词书，或从内置词书开始。", "Import a book or choose a built-in collection."))
+          } actions: {
+            Button(L("导入独立词典…", "Import Dictionary…")) { s.addDictionary() }
+              .buttonStyle(ActionStyle(prominent: false, compact: true)).disabled(s.indexing)
+            Button(L("导入词书…", "Import Book…")) { s.choose() }.buttonStyle(
+              ActionStyle(compact: true))
+            Button(L("内置词书", "Built-in Books")) { s.panel = .catalog }
+              .buttonStyle(ActionStyle(prominent: false, compact: true))
           }
+        } else {
+          ContentUnavailableView(
+            s.scope == .due && s.query.clean.isEmpty
+              ? L("暂时没有到期词", "No reviews due") : L("没有匹配的单词", "No matching words"),
+            systemImage: s.scope == .due && s.query.clean.isEmpty
+              ? "checkmark.circle" : "text.magnifyingglass")
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      }.ignoresSafeArea(.container, edges: .top)
-        .background(Color(nsColor: .textBackgroundColor))
-
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
+
   func row(_ scope: Scope, _ symbol: String, _ color: Color) -> some View {
     Label {
       Text(scope.title).lineLimit(1)
@@ -283,8 +295,15 @@ struct Browser: View {
     }
     .badge(s.count(scope)).tag(scope).help(scope.title)
   }
+  private var sidebarToggle: some View {
+    SidebarToggle(hidden: $sidebarHidden)
+      .padding(.trailing, 14)
+      .frame(maxWidth: .infinity, alignment: .trailing).frame(height: ControlMetrics.barHeight)
+  }
+
   var sidebar: some View {
     VStack(spacing: 0) {
+      sidebarToggle
       Button {
         if s.studying { s.reading = nil } else { s.start() }
       } label: {
@@ -293,18 +312,17 @@ struct Browser: View {
         )
         .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
       }
-      .buttonStyle(PrimaryActionStyle())
+      .buttonStyle(ActionStyle())
       .disabled(!s.studying && !s.canStart)
       .help(
-        s.scope == .notebook && s.marked.isEmpty
-          ? L("给单词评星或调整筛选条件后即可练习", "Rate a word or change your filters to practise.")
+        s.scope?.book == nil
+          ? L("请在「我的词书」中选择词书或章节", "Select a book or chapter under My Books.")
           : ShortcutAction.start.title
       )
-      .padding(.horizontal, 14).padding(.top, 52).padding(.bottom, 10)
+      .padding(.horizontal, 14).padding(.bottom, 10)
 
       // A macOS sidebar list can draw through safe-area insets. Only this middle region scrolls.
       sources.frame(maxHeight: .infinity).clipped()
-      Divider().padding(.horizontal, 14)
       sidebarTools
     }
     .ignoresSafeArea(.container, edges: .top)
@@ -322,7 +340,8 @@ struct Browser: View {
     let hasGroups = s.groups[book]?.isEmpty == false
     if hasGroups || (s.scope == scope && s.reading == nil) {
       let expanded = expandedBook == book
-      let action = hasGroups
+      let action =
+        hasGroups
         ? (expanded ? L("收起分组", "Collapse chapters") : L("展开分组", "Expand chapters"))
         : (expanded ? L("隐藏学习情况", "Hide study counts") : L("查看学习情况", "Show study counts"))
       let label = Label {
@@ -372,7 +391,7 @@ struct Browser: View {
           if let target = $0, target != sidebarSelection { s.selectLibraryScope(target) }
         })
     ) {
-      Section(L("学习", "Study")) {
+      Section(L("浏览", "Browse")) {
         row(.all, "square.stack.3d.up.fill", .blue)
         row(.due, "clock.arrow.circlepath", .green)
         row(.stars, "bookmark.fill", .indigo)
@@ -426,7 +445,9 @@ struct Browser: View {
       SidebarSettings()
     }.buttonStyle(.plain)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, 18).padding(.vertical, 14)
+      .padding(.horizontal, 14).padding(.vertical, 12)
+      .panelSurface(radius: 20)
+      .padding(.horizontal, 10).padding(.vertical, 10)
       .fixedSize(horizontal: false, vertical: true)
   }
 
@@ -470,6 +491,17 @@ struct Browser: View {
           }
       }
     }
+  }
+}
+
+struct SidebarToggle: View {
+  @Binding var hidden: Bool
+
+  var body: some View {
+    let title = hidden ? L("显示边栏", "Show Sidebar") : L("隐藏边栏", "Hide Sidebar")
+    IconAction(symbol: "sidebar.left", title: title) {
+      withAnimation { hidden.toggle() }
+    }.controlSurface()
   }
 }
 

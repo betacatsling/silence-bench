@@ -129,6 +129,7 @@ final class ProgressTests: XCTestCase {
     store.mark(old.word, 4)
     store.scope = .notebook
     store.start()
+    XCTAssertFalse(store.studying)
     store.reveal()
     try store.answer(.good)
     XCTAssertEqual(store.bookCounts("Coast"), expected)

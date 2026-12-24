@@ -123,9 +123,10 @@ struct ImportView: View {
       HStack {
         Spacer()
         Button(L("取消", "Cancel")) { s.panel = nil }.keyboardShortcut(.cancelAction)
+          .buttonStyle(ActionStyle(prominent: false, compact: true))
         Button(
           data.backup == nil ? L("导入", "Import") : L("恢复并替换", "Restore and replace"), action: save
-        ).keyboardShortcut(.defaultAction)
+        ).keyboardShortcut(.defaultAction).buttonStyle(ActionStyle(compact: true))
           .disabled(!invalid.isEmpty)
       }
     }.padding(22).frame(width: 610, height: data.backup == nil ? 550 : 200)

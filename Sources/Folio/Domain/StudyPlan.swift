@@ -23,20 +23,16 @@ struct StudyStream {
   }
 
   private var items: [Item]
-  private let dueOnly: Bool
   private var sinceNew = 0
   private var consecutiveRetries = 0
   private(set) var position = 0
   private(set) var cursor = 0
   var id: UUID { items[cursor].id }
 
-  init?(entries: [Entry], now: Date, dueOnly: Bool = false, resume: UUID? = nil) {
+  init?(entries: [Entry], now: Date, resume: UUID? = nil) {
     guard !entries.isEmpty else { return nil }
-    self.dueOnly = dueOnly
     items = entries.map { Item(id: $0.id, due: $0.card?.due) }
-    if let resume, let i = items.firstIndex(where: { $0.id == resume }),
-      !dueOnly || entries[i].due(now)
-    {
+    if let resume, let i = items.firstIndex(where: { $0.id == resume }) {
       cursor = i
     } else if let first = next(at: now) {
       cursor = first
@@ -67,7 +63,6 @@ struct StudyStream {
       let elapsed = item.last.map { position - $0 }
       if elapsed == 0 { continue }
       let ready = item.due.map { $0 <= now } ?? false
-      if dueOnly && !ready && item.last == nil { continue }
 
       if let last = item.last, position - last >= 2, item.retry,
         last < (retry?.last ?? .max)
@@ -75,7 +70,7 @@ struct StudyStream {
         retry = (i, last)
       }
       if let date = item.due, ready, date < (due?.date ?? .distantFuture) { due = (i, date) }
-      if !dueOnly && item.due == nil && item.last == nil && fresh == nil { fresh = i }
+      if item.due == nil && item.last == nil && fresh == nil { fresh = i }
 
       // Once there are no pending cards, practise least recently seen words
       // without pulling future reviews forward or repeatedly showing a small subset.

@@ -13,19 +13,15 @@ struct NotebookAction: View {
     Button {
       s.addToNotebook(word, excerpt: source)
     } label: {
-      HStack(spacing: 5) {
-        Image(systemName: saved ? "star.fill" : "star")
-          .foregroundStyle(saved ? Color.orange : accent)
-        Text(title).lineLimit(1).minimumScaleFactor(0.8)
-      }.font(.system(size: 13, weight: .medium))
-        .foregroundStyle(saved ? Color.secondary : accent)
-        .padding(.horizontal, 11).frame(height: 34).contentShape(Capsule())
-    }.buttonStyle(.plain).controlSurface().disabled(saved)
+      Image(systemName: saved ? "star.fill" : "star")
+        .controlIcon().foregroundStyle(saved ? Color.orange : accent)
+    }.buttonStyle(ToolActionStyle()).controlSurface().disabled(saved)
+      .accessibilityLabel(title)
       .accessibilityIdentifier("folio.add-to-notebook")
       .help(
         saved
           ? L("已在单词本中，可在下方调整星级", "Already in the notebook. Adjust the rating below.")
-          : L("将原句和出处存入单词本", "Save this passage to the notebook"))
+          : title)
   }
 }
 
@@ -58,6 +54,8 @@ struct PersonalStars: View {
           .accessibilityIdentifier("personal-stars-\(n)")
       }
     }
+    .padding(.horizontal, 7).padding(.vertical, 1)
+    .controlSurface(interactive: false)
     .accessibilityElement(children: .contain)
     .accessibilityLabel(L("我的星级", "My rating"))
     .accessibilityValue(saved == 0 ? L("未评星", "Unrated") : L("\(saved) 星", "\(saved) stars"))
@@ -125,8 +123,8 @@ struct NotebookDetail: View {
         L("单词本", "Notebook"), systemImage: "star",
         description: Text(
           L(
-            "在词典里给单词标上星级，就能在这里练习。练习不改变词书的复习时间。",
-            "Rate a dictionary word to practise it here without changing its review schedule."
+            "点击五角星收录单词，或在词典中评分，就能在这里查看。",
+            "Use the star button or rate a dictionary word to save it here."
           )))
     } else {
       ContentUnavailableView(

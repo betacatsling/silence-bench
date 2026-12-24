@@ -13,14 +13,14 @@ final class PracticeTests: XCTestCase {
   }
 
   @MainActor
-  func testEmptyNotebookAndNoResultsKeepStartDisabled() throws {
+  func testNotebookAlwaysKeepsStartDisabledButAllowsWordActions() throws {
     let store = Store(folder: folder)
     store.scope = .notebook
     XCTAssertFalse(store.canStart)
     store.start()
     XCTAssertFalse(store.studying)
     store.mark("river", 4)
-    XCTAssertTrue(store.canStart)
+    XCTAssertFalse(store.canStart)
     XCTAssertTrue(store.canPerformWordAction(.copyWord))
     XCTAssertTrue(store.canPerformWordAction(.readWord))
     XCTAssertFalse(store.canPerformWordAction(.bookmark))
@@ -32,14 +32,14 @@ final class PracticeTests: XCTestCase {
     XCTAssertFalse(store.canStart)
     store.query = " RIV "
     XCTAssertEqual(store.selectedWord, "river")
-    XCTAssertTrue(store.canStart)
+    XCTAssertFalse(store.canStart)
     store.mark("river", 0)
     XCTAssertFalse(store.canStart)
     XCTAssertNil(store.selectedWord)
   }
 
   @MainActor
-  func testNotebookFiltersAndRetryNeverScheduleOrCreateEntries() throws {
+  func testNotebookFiltersNeverScheduleOrCreateEntries() throws {
     let store = Store(folder: folder)
     let due = Date(timeIntervalSince1970: 1_800_000_000)
     let word = Entry(book: "Example", data: ["word": "river", "example": "The river froze."])
@@ -52,28 +52,19 @@ final class PracticeTests: XCTestCase {
     store.notebookFilter = 4
     store.query = "river"
     store.start()
-    XCTAssertEqual(store.practice?.cards.count, 1)
-    XCTAssertEqual(store.current?["example"], "The river froze.")
+    XCTAssertFalse(store.studying)
     XCTAssertFalse(store.canPerformWordAction(.bookmark))
     store.performWordAction(.bookmark)
     store.reveal()
     try store.answer(.again)
-    XCTAssertFalse(store.revealed)
-    XCTAssertEqual(store.current?.word.normal, "river")
-    store.reveal()
-    try store.answer(.good)
-    XCTAssertEqual(store.position, 2)
-    store.browse()
+    XCTAssertEqual(store.position, 0)
     XCTAssertEqual(store.selectedWord, "RIVER")
     XCTAssertEqual(store.notebookFilter, 4)
     XCTAssertEqual(store.query, "river")
     store.query = "shore"
     store.start()
-    XCTAssertEqual(store.current?.word, "shore")
-    XCTAssertTrue(store.current?.book.isEmpty == true)
-    store.reveal()
-    try store.answer(.again)
-    store.browse()
+    XCTAssertEqual(store.selectedWord, "shore")
+    XCTAssertFalse(store.studying)
     let saved = try LibraryDatabase(folder: folder).load()
     XCTAssertEqual(saved.entries.count, 2)
     XCTAssertEqual(saved.entries.first, scheduled)
@@ -82,14 +73,13 @@ final class PracticeTests: XCTestCase {
     XCTAssertEqual(saved.personalStars("riverbed"), 5)
   }
 
-  func testNotebookRevisitsMissesWithoutBreakingTheStream() throws {
-    let words = ["first", "second", "third", "last"].map { NotebookWord(word: $0, stars: 3) }
-    let practice = NotebookPractice(words: words, entries: [])
+  func testBookRevisitsMissesWithoutBreakingTheStream() throws {
+    let cards = ["first", "second", "third", "last"].map { Entry(book: "A", data: ["word": $0]) }
     let now = Date()
-    var flow = try XCTUnwrap(StudyStream(entries: practice.cards, now: now))
+    var flow = try XCTUnwrap(StudyStream(entries: cards, now: now))
     var shown: [String] = []
     for i in 0..<6 {
-      let item = practice.cards[flow.cursor]
+      let item = cards[flow.cursor]
       shown.append(item.word)
       flow.advance(after: item, missed: i == 0, now: now)
     }
@@ -103,8 +93,7 @@ final class PracticeTests: XCTestCase {
     let scheduled = try StudyPlan.review(
       original, grade: .good, at: Date(timeIntervalSince1970: 1_600_000_000))
     try store.commit(Library(entries: [scheduled]))
-    store.scope = .all
-    store.start()
+    store.openBook("Book")
     let run = store.runID
     XCTAssertFalse(store.canRestart)
     let value = "Water flows.\n第二行"
@@ -124,22 +113,24 @@ final class PracticeTests: XCTestCase {
   }
 
   @MainActor
-  func testEditingPracticeNoteUsesExactSourceAndKeepsReviewCard() throws {
+  func testEditingBookNoteUsesExactSourceAndKeepsReviewCard() throws {
     let store = Store(folder: folder)
     var word = Entry(book: "First", data: ["word": "river", "note": "first note"])
     word = try StudyPlan.review(word, grade: .good, at: Date(timeIntervalSince1970: 1_700_000_000))
     let other = Entry(book: "Second", data: ["word": "River", "note": "another note"])
     try store.commit(Library(entries: [word, other]))
     store.mark("RIVER", 4)
-    store.scope = .notebook
-    store.start()
+    store.openBook("First")
     let context = try XCTUnwrap(store.current)
     XCTAssertEqual(context.id, word.id)
     try store.setNote("updated", for: context.id)
     XCTAssertEqual(store.current?["note"], "updated")
+    XCTAssertEqual(store.current?.card, word.card)
     store.reveal()
     try store.answer(.again)
+    XCTAssertEqual(store.current?.card?.reps, 2)
     XCTAssertEqual(store.current?["note"], "updated")
+    try store.undoAnswer()
     XCTAssertThrowsError(try store.setNote("missing", for: UUID()))
     word["note"] = "updated"
     let saved = try LibraryDatabase(folder: folder).load()
@@ -148,21 +139,68 @@ final class PracticeTests: XCTestCase {
   }
 
   @MainActor
-  func testRemovingRatingDuringPracticeKeepsCurrentCardStable() throws {
+  func testRemovingRatingDoesNotAffectBookStudy() throws {
     let store = Store(folder: folder)
+    let entry = Entry(book: "Book", data: ["word": "sea"])
+    try store.commit(Library(entries: [entry]))
     store.mark("sea", 5)
-    store.scope = .notebook
-    store.start()
-    let id = try XCTUnwrap(store.current?.id)
+    store.openBook("Book")
     store.mark("sea", 0)
-    XCTAssertEqual(store.current?.id, id)
-    XCTAssertEqual(store.practice?.cards.count, 1)
-    store.reveal()
-    try store.answer(.good)
-    store.browse()
-    XCTAssertFalse(store.canStart)
-    XCTAssertTrue(store.library.entries.isEmpty)
+    XCTAssertEqual(store.current, entry)
+    XCTAssertTrue(store.studying)
     XCTAssertEqual(store.library.personalStars("sea"), 0)
+  }
+
+  @MainActor
+  func testOnlyBooksAndChaptersCanStartEvenWithPopulatedLists() throws {
+    let store = Store(folder: folder)
+    let word = Entry(book: "Book", data: ["word": "sea", "star": "1", "group": "A"])
+    let due = try StudyPlan.review(word, grade: .again, at: Date().addingTimeInterval(-300))
+    try store.commit(Library(entries: [due]))
+    store.mark("sea", 4)
+    for scope in [Scope.all, .due, .stars, .notebook] {
+      store.selectLibraryScope(scope)
+      XCTAssertEqual(store.selectedWord, "sea")
+      XCTAssertFalse(store.canStart)
+      store.start()
+      XCTAssertFalse(store.studying)
+      XCTAssertEqual(store.selectedWord, "sea")
+    }
+    for scope in [Scope.book("Book"), .group("Book", "A")] {
+      store.selectLibraryScope(scope)
+      XCTAssertTrue(store.canStart)
+      store.start()
+      XCTAssertTrue(store.studying)
+      XCTAssertEqual(store.current, due)
+      store.browse()
+      store.query = "unmatched"
+      XCTAssertFalse(store.canStart)
+    }
+    XCTAssertEqual(try LibraryDatabase(folder: folder).load().entries, [due])
+  }
+
+  @MainActor
+  func testLegacyGlobalSessionRestoresBrowsingOnly() throws {
+    let suite = "FolioTests." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = Store(folder: folder)
+    let entry = Entry(book: "Book", data: ["word": "sea", "star": "1"])
+    let due = try StudyPlan.review(entry, grade: .again, at: Date().addingTimeInterval(-300))
+    try store.commit(Library(entries: [due]))
+    store.mark("sea", 4)
+    defaults.set("Book", forKey: "studyBook")
+    for scope in [Scope.all, .stars, .due, .notebook] {
+      let saved = StudyLocation(
+        scope: scope, query: "sea", filter: 4, id: entry.id,
+        notebookWord: "sea", active: true)
+      defaults.set(try JSONEncoder().encode(saved), forKey: "studyLocation")
+      let copy = Store(folder: folder, studyDefaults: defaults)
+      XCTAssertEqual(copy.scope, scope)
+      XCTAssertEqual(copy.selectedWord, "sea")
+      XCTAssertFalse(copy.studying)
+      XCTAssertFalse(copy.canStart)
+    }
   }
 
   @MainActor
@@ -170,8 +208,7 @@ final class PracticeTests: XCTestCase {
     let store = Store(folder: folder)
     let entry = Entry(book: "Example", data: ["word": "tide"])
     try store.commit(Library(entries: [entry]))
-    store.scope = .all
-    store.start()
+    store.openBook("Example")
     let run = store.runID
     store.start()
     XCTAssertEqual(store.runID, run)
@@ -183,7 +220,6 @@ final class PracticeTests: XCTestCase {
     let saved = try LibraryDatabase(folder: folder).load()
     XCTAssertEqual(saved.entries.first?.card?.reps, 1)
     XCTAssertTrue(saved.entries.first?.starred == true)
-    XCTAssertNil(store.practice)
   }
 
   @MainActor

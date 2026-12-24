@@ -23,7 +23,7 @@ final class ContinuousStudyTests: XCTestCase {
     let store = Store(folder: folder)
     let entries = (0..<47).map { word("w\($0)") }
     try store.commit(Library(entries: entries))
-    store.start()
+    store.openBook("Book")
     let run = store.runID
     for (offset, entry) in entries.enumerated() {
       XCTAssertEqual(store.current, entry)
@@ -51,7 +51,7 @@ final class ContinuousStudyTests: XCTestCase {
     let store = Store(folder: folder)
     let rows = (1...8).map { word("word\($0)") }
     try store.commit(Library(entries: rows))
-    store.start()
+    store.openBook("Book")
     store.reveal()
     try store.answer(.again, at: now)
     for i in 1...2 {
@@ -81,7 +81,7 @@ final class ContinuousStudyTests: XCTestCase {
     let due = try StudyPlan.review(word("old"), grade: .again, at: now.addingTimeInterval(-90))
     let fresh = word("new")
     try store.commit(Library(entries: [due, fresh]))
-    store.start()
+    store.openBook("Book")
     store.reveal()
     try store.answer(.good)
     XCTAssertEqual(store.current, fresh)
@@ -155,20 +155,23 @@ final class ContinuousStudyTests: XCTestCase {
   }
 
   @MainActor
-  func testDueFilterPicksUpNewlyDueWithoutChangingVisibleCard() throws {
+  func testBookPicksUpNewlyDueWithoutChangingVisibleCard() throws {
     let store = Store(folder: folder)
     let old = try StudyPlan.review(word("due"), grade: .again, at: now.addingTimeInterval(-120))
     let soon = try StudyPlan.review(word("soon"), grade: .again, at: now)
     try store.commit(Library(entries: [word("unseen"), soon, old]))
-    store.scope = .due
-    store.start()
+    store.openBook("Book")
     store.tick()
     XCTAssertEqual(store.current, old)
     store.reveal()
     try store.answer(.good, at: now.addingTimeInterval(61))
+    // Inside a book, a new word is interleaved between due reviews.
+    XCTAssertEqual(store.current?.word, "unseen")
+    XCTAssertNil(store.library.entries[0].card)
+    store.reveal()
+    try store.answer(.good, at: now.addingTimeInterval(62))
     XCTAssertEqual(store.current, soon)
     XCTAssertFalse(store.revealed)
-    XCTAssertNil(store.library.entries[0].card)
   }
 
   func testAllMissesStillIntroduceOtherWordsAndNoEmptyStream() throws {
@@ -197,7 +200,7 @@ final class ContinuousStudyTests: XCTestCase {
       return entry
     }
     try store.commit(Library(entries: entries))
-    store.start()
+    store.openBook("Book")
     for original in entries {
       XCTAssertEqual(store.current?.id, original.id)
       store.reveal()

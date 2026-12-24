@@ -37,51 +37,39 @@ struct Page: View {
       if !e["example"].isEmpty || !e["scene"].isEmpty || !e["source"].isEmpty
         || !e["translation"].isEmpty || !points.isEmpty
       {
-        VStack(alignment: .leading, spacing: 13) {
-          HStack {
-            Image(systemName: "quote.opening").foregroundStyle(accent)
-            Text([e["source"], e["scene"]].filter { !$0.isEmpty }.joined(separator: "  ›  ")).font(
-              .callout.weight(.medium)
-            ).foregroundStyle(.secondary)
-            Spacer()
-            if !points.isEmpty {
-              if points.count == 1, let point = points.first {
-                Button {
-                  s.reading = point
-                } label: {
-                  Label(L("原文", "Read"), systemImage: "text.viewfinder").fixedSize()
-                }.buttonStyle(.plain).foregroundStyle(accent)
-              } else {
-                Menu(L("原文 \(points.count) 处", "Show in text · \(points.count)")) {
-                  ForEach(Array(points.enumerated()), id: \.offset) { index, point in
-                    if let a = s.article(point.articleID),
-                      let mark = a.marks.first(where: { $0.id == point.markID })
-                    {
-                      Button("\(index+1) · \(a.title)  \(a.scene(at:mark.range.location))") {
-                        s.reading = point
-                      }
+        Passage(
+          source: [e["source"], e["scene"]].filter { !$0.isEmpty }.joined(separator: "  ›  "),
+          example: e["example"], translation: revealed ? e["translation"] : ""
+        ) {
+          if !points.isEmpty {
+            if points.count == 1, let point = points.first {
+              Button {
+                s.reading = point
+              } label: {
+                Label(L("原文", "Read"), systemImage: "text.viewfinder").fixedSize()
+              }.accessibilityIdentifier("folio.passage.read")
+            } else {
+              Menu(L("原文 \(points.count) 处", "Show in text · \(points.count)")) {
+                ForEach(Array(points.enumerated()), id: \.offset) { index, point in
+                  if let a = s.article(point.articleID),
+                    let mark = a.marks.first(where: { $0.id == point.markID })
+                  {
+                    Button("\(index+1) · \(a.title)  \(a.scene(at:mark.range.location))") {
+                      s.reading = point
                     }
                   }
-                }.fixedSize()
-              }
-            }
-            if let original {
-              Button {
-                NSWorkspace.shared.open(original)
-              } label: {
-                Image(systemName: "arrow.up.forward.square").foregroundStyle(accent)
-              }.buttonStyle(.plain).help(L("打开原文", "Open source"))
+                }
+              }.fixedSize()
             }
           }
-          if !e["example"].isEmpty {
-            SpokenExample(text: e["example"])
+          if let original {
+            Button {
+              NSWorkspace.shared.open(original)
+            } label: {
+              Image(systemName: "arrow.up.forward.square").foregroundStyle(accent)
+            }.buttonStyle(.plain).help(L("打开原文", "Open source"))
           }
-          if revealed && !e["translation"].isEmpty {
-            Text(e["translation"]).font(.system(size: 15)).foregroundStyle(.secondary).lineSpacing(
-              4)
-          }
-        }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(
-          accent.opacity(0.085), in: .rect(cornerRadius: 16))
+        }
       }
       if revealed {
         if !studying, let saved = s.library.notebook?[e.word.normal]?.saved(s.notebookSource(e)) {

@@ -1,10 +1,20 @@
 import SwiftUI
 
-struct Reader: View {
+struct Reader<Words: View, Detail: View>: View {
   @EnvironmentObject var s: Store
-  let article: ReadingArticle
+  let article: ReadingArticle?
+  // Retain the last location only while browsing that article's vocabulary.
+  // Resolve its ID in the current library so edits and removals stay visible.
+  @LocalState private var previous: ReadingPoint?
+  private var displayed: ReadingArticle? {
+    if let article { return article }
+    guard let id = s.vocabularyArticle, previous?.articleID == id else { return nil }
+    return s.article(id)
+  }
+  @Binding var sidebarHidden: Bool
+  @ViewBuilder let words: Words
+  @ViewBuilder let detail: Detail
   @LocalState private var query = ""
-  let collapsed: Bool
   @LocalState private var directoryOpen = false
   @LocalState private var inspector = true
   @LocalState private var picked: ReadingMark?
@@ -13,46 +23,50 @@ struct Reader: View {
   @LocalState private var jump: ReadingJump?
   @AppStorage("readingFont") private var size = 20.0
 
-  private var articles: [ReadingArticle] {
-    s.library.reading.filter { $0.book == article.book }
-  }
-
   private var selected: ReadingMark? {
+    guard let article = displayed else { return nil }
     if let picked, pickedArticle == article.id { return picked }
-    return article.marks.first { $0.id == s.reading?.markID } ?? article.marks.first
+    let active = s.reading ?? previous
+    return article.marks.first { $0.id == active?.markID } ?? article.marks.first
   }
 
   var body: some View {
-    GeometryReader { geo in
-      HStack(spacing: 0) {
+    let mark = selected
+    ReadingSplit(reading: article != nil, inspecting: inspector && mark != nil) {
+      if !s.studying { words }
+    } detail: {
+      if !s.studying { detail }
+    } text: {
+      if let displayed {
         VStack(spacing: 0) {
-          controls.padding(.top, collapsed ? 38 : 0)
-          ReadingText(
-            article: article, active: selected?.id, jump: jump, size: size, choose: select
-          )
-
-        }.frame(maxWidth: .infinity)
-        if inspector, let selected {
-          Divider()
-          WordInspector(
-            article: article, mark: selected,
-            goBack: {
-              jump = ReadingJump(range: selected.range)
-            }, finish: { picked = nil }
-          )
-          .id(selected.id)
-          .frame(width: min(465, max(310, geo.size.width * 0.40)))
+          controls(displayed)
+          ReadingText(article: displayed, active: mark?.id, jump: jump, size: size, choose: select)
         }
       }
-    }.ignoresSafeArea(.container, edges: .top)
-      .background(Color(nsColor: .textBackgroundColor))
-      .onAppear { focusArticle() }
-      .onChange(of: article.id) { focusArticle() }
+    } inspector: {
+      if let displayed, inspector, let mark {
+        WordInspector(
+          article: displayed, mark: mark,
+          goBack: { jump = ReadingJump(range: mark.range) }, finish: { picked = nil }
+        ).id(mark.id)
+      }
+    }
+    .ignoresSafeArea(.container, edges: .top)
+    .onChange(of: s.reading, initial: true) { _, point in
+      if let point { previous = point }
+    }
+    .onChange(of: article?.id, initial: true) { _, _ in focusArticle() }
   }
 
   private func focusArticle() {
     picked = nil
     jump = nil
+    guard let article else {
+      inspector = true
+      directoryOpen = false
+      query = ""
+      return
+    }
     UserDefaults.standard.set(article.id.uuidString, forKey: "reading.\(article.book)")
     if let id = s.reading?.markID, let mark = article.marks.first(where: { $0.id == id }) {
       jump = ReadingJump(range: mark.range)
@@ -64,6 +78,7 @@ struct Reader: View {
   }
 
   private func select(_ range: NSRange) {
+    guard let article else { return }
     inspector = true
     let matches = article.marks.filter { $0.range == range }
     if let first = matches.first {
@@ -78,22 +93,27 @@ struct Reader: View {
     }
   }
 
-  private var controls: some View {
+  private func controls(_ article: ReadingArticle) -> some View {
     HStack(spacing: 5) {
+      if sidebarHidden {
+        SidebarToggle(hidden: $sidebarHidden).padding(.leading, 76)
+      }
       IconAction(symbol: "books.vertical", title: L("文章目录", "Articles")) {
         directoryOpen = true
       }.controlSurface()
         .popover(isPresented: $directoryOpen, arrowEdge: .bottom) {
-          directory.frame(width: 290, height: 420)
+          directory(article).frame(width: 290, height: 420)
         }
         .background(
-          Button("") { directoryOpen = true }.keyboardShortcut(s.shortcuts[.search]).opacity(0))
+          Button("") { directoryOpen = true }.keyboardShortcut(
+            s.reading == nil ? nil : s.shortcuts[.search]
+          ).opacity(0))
       Spacer(minLength: 0)
       ReadingTabs(reading: true) {
         s.showVocabulary(article, selected: selected?.entryID)
       }
       Spacer(minLength: 0)
-      HStack(spacing: 1) {
+      ToolGroup {
         Menu {
           Button(L("放大字号", "Larger text")) { size = min(30, size + 1) }.disabled(size >= 30)
           Button(L("缩小字号", "Smaller text")) { size = max(15, size - 1) }.disabled(size <= 15)
@@ -110,20 +130,19 @@ struct Reader: View {
             }
           }
         } label: {
-          Image(systemName: "textformat.size").font(.system(size: 15, weight: .medium)).frame(
-            width: 34, height: 34)
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-          .help(L("字号与场景", "Text size and sections"))
+          Image(systemName: "textformat.size").controlIcon()
+        }.controlMenu(L("字号与场景", "Text size and sections"))
         IconAction(symbol: "sidebar.right", title: L("显示或隐藏释义", "Toggle definitions")) {
           inspector.toggle()
         }
+        .foregroundStyle(inspector && selected != nil ? accent : Color.primary)
         .disabled(selected == nil)
-      }.padding(.horizontal, 3).controlSurface()
-    }.padding(.horizontal, 16).frame(height: 54)
+      }
+    }.controlBar()
   }
 
-  private var directory: some View {
-    let all = articles
+  private func directory(_ article: ReadingArticle) -> some View {
+    let all = s.library.reading.filter { $0.book == article.book }
     let results =
       query.clean.isEmpty
       ? all
@@ -132,20 +151,11 @@ struct Reader: View {
           || $0.source.localizedCaseInsensitiveContains(query.clean)
       }
     return VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-        TextField(L("搜索篇名或出处", "Title or source"), text: $query).textFieldStyle(.plain)
-          .focused($focused).onAppear { focused = true }
-          .onExitCommand { directoryOpen = false }
-        if !query.isEmpty {
-          Button {
-            query = ""
-          } label: {
-            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-          }.buttonStyle(.plain)
-        }
-      }.padding(.horizontal, 10).frame(height: 32).background(.quaternary, in: Capsule()).padding(
-        12)
+      SearchControl(
+        prompt: L("搜索篇名或出处", "Title or source"), query: $query,
+        focused: $focused, clear: { query = "" }, close: { directoryOpen = false }
+      )
+      .padding(12)
       ScrollViewReader { proxy in
         ScrollView {
           LazyVStack(spacing: 2) {
@@ -186,8 +196,8 @@ struct Reader: View {
             Image(systemName: "link.badge.plus").frame(width: 26, height: 24)
           }.help(L("载入尚未导入的原文", "Import missing sources"))
         }
-      }.buttonStyle(.plain).disabled(s.importingBook).padding(.horizontal, 18).padding(
-        .vertical, 13)
+      }.buttonStyle(ToolActionStyle()).disabled(s.importingBook)
+        .padding(.horizontal, 12).frame(height: 34).controlSurface(interactive: false).padding(10)
     }.onDisappear { query = "" }
   }
 }
@@ -202,16 +212,16 @@ struct ReadingTabs: View {
     } label: {
       Text(title).font(.system(size: 13, weight: active ? .semibold : .medium))
         .foregroundStyle(active ? accent : .secondary)
-        .padding(.horizontal, 11).frame(height: 28)
+        .padding(.horizontal, 10).frame(height: ControlMetrics.height - 6)
         .background(active ? accent.opacity(0.11) : Color.clear, in: Capsule())
         .contentShape(Capsule())
-    }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+    }.buttonStyle(ToolActionStyle()).accessibilityAddTraits(active ? .isSelected : [])
   }
   var body: some View {
     HStack(spacing: 0) {
       tab(L("阅读", "Read"), active: reading)
       tab(L("词汇", "Words"), active: !reading)
-    }.padding(3).controlSurface().fixedSize()
+    }.padding(3).controlSurface(interactive: false).fixedSize()
   }
 }
 

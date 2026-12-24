@@ -32,7 +32,7 @@ struct DictionaryPreferences: View {
           store.addDictionary()
         } label: {
           Label(L("导入词典…", "Import Dictionary…"), systemImage: "plus")
-        }.disabled(store.indexing)
+        }.buttonStyle(ActionStyle(prominent: false, compact: true)).disabled(store.indexing)
         Spacer()
         Text(L("用于资料库、单词本和学习页", "Applies to the library, notebook and study view."))
           .font(.caption).foregroundStyle(.secondary)

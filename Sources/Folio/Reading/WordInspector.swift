@@ -27,7 +27,7 @@ struct WordInspector: View {
         }.foregroundStyle(accent).controlSurface().accessibilityIdentifier("reading.add")
       }
       Spacer(minLength: 0)
-      HStack(spacing: 1) {
+      ToolGroup {
         IconAction(symbol: "doc.on.doc", title: L("复制", "Copy")) {
           NSPasteboard.general.clearContents()
           NSPasteboard.general.setString(term, forType: .string)
@@ -39,15 +39,14 @@ struct WordInspector: View {
             Divider()
             Button(L("取消这处划线…", "Remove highlight…"), role: .destructive) { confirming = true }
           } label: {
-            Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).frame(
-              width: 34, height: 34)
-          }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            Image(systemName: "ellipsis").controlIcon()
+          }.controlMenu(L("更多操作", "More actions"))
         } else {
           IconAction(symbol: "xmark", title: L("关闭查词", "Close lookup"), action: finish)
         }
-      }.padding(.horizontal, 4).controlSurface()
+      }
       NotebookAction(word: term, source: source)
-    }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 18).frame(height: 54)
+    }.controlBar()
   }
 
   var body: some View {
@@ -78,37 +77,37 @@ struct WordInspector: View {
               }
             }
             let saved = s.library.notebook?[term.normal]?.saved(source)
-            if let saved {
-              NotebookFields(word: term, source: saved)
-            } else if let entry {
-              if !entry["meaning"].isEmpty || !entry["definition"].isEmpty {
-                ContextMeaning(e: entry, compact: true).textSelection(.enabled)
-              }
+            if saved == nil, let entry, !entry["meaning"].isEmpty || !entry["definition"].isEmpty {
+              ContextMeaning(e: entry, compact: true).textSelection(.enabled)
+            }
+            if let entry {
               let original =
                 !article.path.isEmpty && entry["原文路径"] == article.path
                 && entry["example"].contains("**" + surface + "**")
-              VStack(alignment: .leading, spacing: 8) {
-                let scene = article.scene(at: mark.range.location)
-                Label(scene.isEmpty ? article.title : scene, systemImage: "quote.opening")
-                  .font(.callout.weight(.medium)).foregroundStyle(.secondary)
-                SpokenExample(
-                  text: original ? entry["example"] : article.example(for: mark), compact: true)
-                if !source.translation.isEmpty {
-                  Text(source.translation).foregroundStyle(.secondary).lineSpacing(4)
+              let scene = article.scene(at: mark.range.location)
+              Passage(
+                source: saved?.source ?? (scene.isEmpty ? article.title : scene),
+                example: saved?.example ?? (original ? entry["example"] : source.example),
+                translation: saved?.translation ?? source.translation, compact: true
+              ) {
+                Button {
+                  s.showVocabulary(article, selected: entry.id)
+                } label: {
+                  Label(L("词汇", "Words"), systemImage: "list.bullet")
                 }
-              }.padding(17).frame(maxWidth: .infinity, alignment: .leading)
-                .background(accent.opacity(0.085), in: .rect(cornerRadius: 16)).textSelection(
-                  .enabled)
+                .help(L("在词汇列表中显示这个词", "Show this entry in the word list"))
+                .accessibilityIdentifier("folio.passage.vocabulary")
+              }
+            }
+            if let saved {
+              NotebookFields(word: term, source: saved, showExample: entry == nil)
+            } else if let entry {
               NoteSection(entry: entry).id(entry.id)
             } else if !source.translation.isEmpty {
-              VStack(alignment: .leading, spacing: 6) {
-                Label(L("原句译文", "Translation"), systemImage: "quote.opening").font(
-                  .callout.weight(.medium)
-                ).foregroundStyle(accent)
-                Text(source.translation).font(.system(size: 15)).lineSpacing(4).textSelection(
-                  .enabled)
-              }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                .background(accent.opacity(0.075), in: .rect(cornerRadius: 14))
+              Passage(
+                source: L("原句译文", "Translation"), example: "",
+                translation: source.translation, compact: true
+              ) {}
             }
             if entry != nil {
               HStack {
@@ -164,6 +163,7 @@ private struct ReadingEdit: View {
       HStack {
         Spacer()
         Button(L("取消", "Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+          .buttonStyle(ActionStyle(prominent: false, compact: true))
         Button(L("保存", "Save")) {
           guard var current = s.entry(entry.id) else { return }
           for key in ["word", "meaning", "definition"] { current[key] = entry[key].clean }
@@ -171,7 +171,8 @@ private struct ReadingEdit: View {
             try s.put(current)
             dismiss()
           } catch { message = error.localizedDescription }
-        }.keyboardShortcut(.defaultAction).disabled(entry.word.clean.isEmpty)
+        }.keyboardShortcut(.defaultAction).buttonStyle(ActionStyle(compact: true)).disabled(
+          entry.word.clean.isEmpty)
       }
     }.frame(width: 390).padding(24)
   }

@@ -84,6 +84,14 @@ struct NoteSection: View {
       .font(.system(size: 15)).lineSpacing(5)
       if !error.isEmpty { Text(error).font(.callout).foregroundStyle(.red) }
     }
+    .onChange(of: entry["note"]) { _, value in
+      guard !editing, draft == saved else { return }
+      draft = value
+      saved = value
+    }
+    .onChange(of: store.reading?.articleID) { _, _ in
+      if editing { editing = false }
+    }
     .onChange(of: editing) {
       observeClicks(editing)
       if !editing { save() }

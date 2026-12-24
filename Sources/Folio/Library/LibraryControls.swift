@@ -1,34 +1,15 @@
 import SwiftUI
 
-extension View {
-  @ViewBuilder func controlSurface() -> some View {
-    if #available(macOS 26.0, *) {
-      self.glassEffect(.regular, in: .capsule)
-    } else {
-      self.background(.regularMaterial, in: Capsule())
-    }
-  }
-}
-
-struct IconAction: View {
-  let symbol: String
-  let title: String
-  let action: () -> Void
-  @LocalState var hover = false
-  var body: some View {
-    Button(action: action) {
-      Image(systemName: symbol).font(.system(size: 15, weight: .medium))
-        .frame(width: 34, height: 34).contentShape(Circle())
-        .background(Color.primary.opacity(hover ? 0.08 : 0), in: Circle())
-    }.buttonStyle(.plain).help(title).accessibilityLabel(title).onHover { hover = $0 }
-  }
-}
-
 struct ListHeading: View {
   @EnvironmentObject var s: Store
   let expandedBook: String?
   @LocalState var searching = false
   @FocusState var focused: Bool
+
+  private func closeSearch() {
+    s.query = ""
+    searching = false
+  }
 
   private var readerBook: String? {
     guard !searching, s.query.isEmpty, let book = s.scope?.book,
@@ -44,21 +25,9 @@ struct ListHeading: View {
     VStack(spacing: 0) {
       HStack(spacing: 6) {
         if searching || !s.query.isEmpty {
-          HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L("搜索", "Search"), text: $s.query).textFieldStyle(.plain)
-              .focused($focused).onAppear { focused = true }
-              .onExitCommand {
-                s.query = ""
-                searching = false
-              }
-            Button {
-              s.query = ""
-              searching = false
-            } label: {
-              Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-            }.buttonStyle(.plain)
-          }.padding(.horizontal, 10).frame(height: 32).background(.quaternary, in: Capsule())
+          SearchControl(
+            prompt: L("搜索", "Search"), query: $s.query, focused: $focused,
+            alwaysShowClear: true, clear: closeSearch, close: closeSearch)
         } else {
           if let book = reader {
             ReadingTabs(reading: false) { s.showReader(book) }.disabled(s.importingBook)
@@ -83,12 +52,12 @@ struct ListHeading: View {
           }
           .controlSurface()
         }
-      }.frame(height: 54).padding(.horizontal, 16)
+      }.controlBar()
         .background(
           Button("") {
             searching = true
             focused = true
-          }.keyboardShortcut(s.shortcuts[.search]).opacity(0)
+          }.keyboardShortcut(s.reading == nil ? s.shortcuts[.search] : nil).opacity(0)
         )
         .onChange(of: s.scope) { searching = false }
       if reader != nil, let summary {
@@ -120,12 +89,12 @@ struct ListHeading: View {
 struct DetailControls: View {
   @EnvironmentObject var s: Store
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 6) {
       IconAction(symbol: "square.and.pencil", title: ShortcutAction.newWord.title) { s.new() }
         .controlSurface()
-      Spacer()
+      Spacer(minLength: 0)
       if s.selectedWord != nil {
-        HStack(spacing: 2) {
+        ToolGroup {
           IconAction(symbol: "speaker.wave.2", title: ShortcutAction.readWord.title) {
             s.performWordAction(.readWord)
           }
@@ -137,10 +106,10 @@ struct DetailControls: View {
           IconAction(symbol: "doc.on.doc", title: ShortcutAction.copyWord.title) {
             s.performWordAction(.copyWord)
           }
-        }.padding(.horizontal, 4).controlSurface()
+        }
       }
-      Spacer()
-      HStack(spacing: 2) {
+      Spacer(minLength: 0)
+      ToolGroup {
         if let e = s.current { BookmarkControl(entry: e) }
         Menu {
           if let book = s.scope?.book {
@@ -155,15 +124,12 @@ struct DetailControls: View {
             Button(L("删除单词…", "Delete word…"), role: .destructive) { s.removing = e }
           }
         } label: {
-          Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).frame(
-            width: 34, height: 34
-          ).contentShape(Circle())
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help(
-          L("更多操作", "More actions"))
-      }.padding(.horizontal, 4).controlSurface()
+          Image(systemName: "ellipsis").controlIcon()
+        }.controlMenu(L("更多操作", "More actions"))
+      }
       if let entry = s.current, s.scope != .notebook {
         NotebookAction(word: entry.word, source: s.notebookSource(entry))
       }
-    }.padding(.horizontal, 18).frame(height: 54)
+    }.controlBar()
   }
 }

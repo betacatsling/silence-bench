@@ -5,15 +5,22 @@
 | 目录 | 职责 |
 | --- | --- |
 | [Application](../Sources/Folio/Application) | 窗口、菜单、设置和共享状态。Store 协调持久化、索引更新与界面刷新。 |
+| [Design](../Sources/Folio/Design) | 控件尺寸、工具组、按钮样式、搜索框与玻璃材质。 |
 | [Domain](../Sources/Folio/Domain) | 词条、个人星级、词书合并、搜索索引和连续学习的选词规则。 |
 | [Storage](../Sources/Folio/Storage) | SQLite 建库、旧数据迁移、事务和单条更新。 |
 | [Import](../Sources/Folio/Import) | 文件解析、字段映射、预览、内置词书和原文链接。 |
 | [Library](../Sources/Folio/Library) | 资料库分栏、单词详情和单词本。 |
 | [Reading](../Sources/Folio/Reading) | 原文快照、场景、划词与卡片关联、原生 NSTextView 阅读和查词。 |
-| [Study](../Sources/Folio/Study) | 学习过程、翻面和评分交互。单词本按筛选结果生成独立练习列表，与词书共用选词逻辑，不写入词书复习记录。 |
+| [Study](../Sources/Folio/Study) | 学习过程、翻面和评分交互。只有词书与章节能开始学习，旧版全局列表中的学习会话恢复为浏览状态。 |
 | [Dictionary](../Sources/Folio/Dictionary) | 词典查询、MDict 导入、资源读取与词条显示。 |
 | [Speech](../Sources/Folio/Speech) | 美式与英式朗读、可选模型及系统语音回退。 |
 | [Updates](../Sources/Folio/Updates) | Sparkle 的交互回调、下载进度和重启时机。 |
+
+## 界面材质
+
+主窗口与设置窗口共用一项本机偏好 `glassLevel`。GlassTheme 根据「降低透明度」生成有效值，通过 SwiftUI 环境传给控件。工具栏使用 `controlBar()` 和 `ToolGroup`，单个控件使用 `controlSurface()`，侧栏操作使用 `panelSurface()`。一个控件组只绘制一层玻璃，音标和发音按钮采用行内排版，例句与译文共用无底色的 Passage 引文视图。
+
+滑杆控制底色不透明度。GlassEffectContainer 的间距固定为 0，避免相邻控件融合。macOS 26 起，0 使用实色，普通控件在 80% 起切换到清透玻璃，白字主按钮保留着色。开启「减弱动态效果」时禁用玻璃的交互动画。旧系统回退到标准材质。
 
 ## 状态与数据
 

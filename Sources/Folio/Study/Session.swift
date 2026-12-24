@@ -54,7 +54,7 @@ struct Session: View {
           if s.revealed { back(e) } else { front(e) }
         }.id(s.position).frame(maxWidth: .infinity, maxHeight: .infinity)
         if !message.isEmpty { Text(message).foregroundStyle(.red) }
-        actions.padding(.horizontal, 24).padding(.vertical, 25)
+        actions.glassGroup().padding(.horizontal, 24).padding(.vertical, 25)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -73,35 +73,31 @@ struct Session: View {
       } label: {
         Label(L("资料库", "Library"), systemImage: "chevron.left")
           .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-          .frame(height: 32).contentShape(Rectangle())
-      }.buttonStyle(.plain).help(ShortcutAction.library.title)
+          .padding(.horizontal, 10).frame(height: ControlMetrics.height)
+      }.buttonStyle(ToolActionStyle()).controlSurface().help(ShortcutAction.library.title)
       if !s.revealed, let point = s.origins(e).first {
         Button {
           s.reading = point
         } label: {
           Label(L("回到原句", "Show in article"), systemImage: "text.viewfinder")
-        }.buttonStyle(.plain).foregroundStyle(accent)
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, 10).frame(height: ControlMetrics.height)
+        }.buttonStyle(ToolActionStyle()).foregroundStyle(accent).controlSurface(.accent)
       }
       Spacer()
       if s.indexing { ProgressView().controlSize(.small) }
-      HStack(spacing: 4) {
-        Button(action: undo) {
-          Image(systemName: "arrow.uturn.backward").font(.system(size: 15, weight: .medium))
-            .frame(width: 32, height: 32).contentShape(Rectangle())
-        }.buttonStyle(.plain).foregroundStyle(.secondary)
+      ToolGroup {
+        IconAction(symbol: "arrow.uturn.backward", title: undoTitle, action: undo)
           .disabled(!s.canUndoAnswer)
-          .help(undoTitle).accessibilityLabel(undoTitle)
         Menu {
           BookOptions()
         } label: {
-          Image(systemName: "book.closed").font(.system(size: 15, weight: .medium))
-            .foregroundStyle(.secondary).frame(width: 30, height: 32)
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-          .help(s.studyTitle).accessibilityLabel(L("切换词书", "Switch Book"))
-        if s.practice == nil { BookmarkControl(entry: e) }
-      }.padding(.horizontal, 5).padding(.vertical, 1).controlSurface()
-    }.padding(.leading, 92).padding(.trailing, 20)
-      .frame(height: 58)
+          Image(systemName: "book.closed").controlIcon()
+        }.controlMenu(L("切换词书", "Switch Book")).help(s.studyTitle)
+        BookmarkControl(entry: e)
+      }
+    }.glassGroup().padding(.leading, 92).padding(.trailing, ControlMetrics.inset)
+      .frame(height: ControlMetrics.barHeight)
   }
 
   func front(_ e: Entry) -> some View {
@@ -136,27 +132,19 @@ struct Session: View {
       }
     }
   }
-  @ViewBuilder func back(_ e: Entry) -> some View {
-    if s.practice != nil && e.book.isEmpty {
+  func back(_ e: Entry) -> some View {
+    HStack(alignment: .top, spacing: 0) {
+      ScrollView {
+        Page(e: e, studying: true).padding(.horizontal, 34).padding(.vertical, 12)
+      }.frame(maxWidth: .infinity)
+      Divider()
       ScrollViewReader { scroll in
         ScrollView {
-          ReferencePane(word: e.word, scroll: scroll).padding(28).frame(maxWidth: 720)
-        }
-      }.frame(maxWidth: .infinity)
-    } else {
-      HStack(alignment: .top, spacing: 0) {
-        ScrollView {
-          Page(e: e, studying: true).padding(.horizontal, 34).padding(.vertical, 12)
+          ReferencePane(word: e.word, scroll: scroll).padding(.horizontal, 28).padding(
+            .vertical, 16)
         }.frame(maxWidth: .infinity)
-        Divider()
-        ScrollViewReader { scroll in
-          ScrollView {
-            ReferencePane(word: e.word, scroll: scroll).padding(.horizontal, 28).padding(
-              .vertical, 16)
-          }.frame(maxWidth: .infinity)
-        }
-      }.frame(maxWidth: 1360)
-    }
+      }
+    }.frame(maxWidth: 1360)
   }
   @ViewBuilder private var actions: some View {
     if !s.revealed {
@@ -165,7 +153,7 @@ struct Session: View {
       } label: {
         Text(ShortcutAction.reveal.title).font(.system(size: 17, weight: .semibold)).frame(
           width: 214, height: 48)
-      }.buttonStyle(PrimaryActionStyle())
+      }.buttonStyle(ActionStyle())
     } else {
       HStack(spacing: 12) {
         ForEach([ShortcutAction.missed, .known], id: \.self) { action in

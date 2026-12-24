@@ -33,7 +33,7 @@ struct ShortcutPreferences: View {
           Button(L("全部恢复默认", "Restore Defaults")) { store.shortcuts = Shortcuts() }
             .disabled(!store.shortcuts.customized)
         }
-      }.frame(minHeight: 40)
+      }.buttonStyle(ActionStyle(prominent: false, compact: true)).frame(minHeight: 40)
     }
     .padding(20)
     .background {

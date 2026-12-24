@@ -186,7 +186,7 @@ extension Store {
     switch action {
     case .readWord, .copyWord: return true
     case .readExample: return current?["example"].isEmpty == false
-    case .bookmark: return practice == nil && current != nil
+    case .bookmark: return current != nil
     default: return false
     }
   }

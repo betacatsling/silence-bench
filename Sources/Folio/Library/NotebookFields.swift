@@ -14,7 +14,12 @@ struct NotebookFields: View {
       get: {
         let current = s.library.notebook?[word.normal]?.saved(source) ?? source
         return current[keyPath: key]
-      }, set: { s.setExcerpt(word, source: source, key: key, text: $0) })
+      },
+      set: {
+        do { try s.setExcerpt(word, source: source, key: key, text: $0) } catch {
+          s.error = error.localizedDescription
+        }
+      })
   }
 
   private func field(
@@ -32,25 +37,18 @@ struct NotebookFields: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 17) {
       if showExample && !source.example.isEmpty {
-        VStack(alignment: .leading, spacing: 9) {
-          HStack {
-            Label(source.source, systemImage: "quote.opening").lineLimit(2).foregroundStyle(
-              .secondary)
-            Spacer(minLength: 0)
-            if link, let id = source.articleID, s.article(id) != nil {
-              Button {
-                s.readExcerpt(source)
-              } label: {
-                Image(systemName: "text.viewfinder")
-              }.buttonStyle(.plain).foregroundStyle(accent).help(L("回到原句", "Show in text"))
-            }
-          }.font(.callout.weight(.medium))
-          SpokenExample(text: source.example, compact: true)
-          if !source.translation.isEmpty {
-            Text(source.translation).foregroundStyle(.secondary).lineSpacing(4)
+        Passage(
+          source: source.source, example: source.example,
+          translation: source.translation, compact: true
+        ) {
+          if link, let id = source.articleID, s.article(id) != nil {
+            Button {
+              s.readExcerpt(source)
+            } label: {
+              Label(L("原文", "Read"), systemImage: "text.viewfinder")
+            }.help(L("回到原句", "Show in text"))
           }
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-          .background(accent.opacity(0.085), in: .rect(cornerRadius: 16)).textSelection(.enabled)
+        }
       }
       field(
         L("本句释义", "In this context"), L("添加本句释义…", "Add a meaning…"), "text.quote", \.meaning,

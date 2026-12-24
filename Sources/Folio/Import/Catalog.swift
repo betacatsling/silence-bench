@@ -41,13 +41,15 @@ struct Catalog: View {
               s.panel = nil
               s.openBook(b)
             } catch { message = error.localizedDescription }
-          }.disabled(Self.books[i].isEmpty)
+          }.buttonStyle(ActionStyle(prominent: false, compact: true)).disabled(
+            Self.books[i].isEmpty)
         }
       }
       HStack {
         Text(message).foregroundStyle(.red)
         Spacer()
         Button(L("完成", "Done")) { s.panel = nil }.keyboardShortcut(.cancelAction)
+          .buttonStyle(ActionStyle(prominent: false, compact: true))
       }
     }.padding(26).frame(width: 450)
   }

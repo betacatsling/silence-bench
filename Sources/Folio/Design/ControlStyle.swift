@@ -1,0 +1,85 @@
+import SwiftUI
+
+enum ControlMetrics {
+  static let height: CGFloat = 34
+  static let barHeight: CGFloat = 54
+  static let inset: CGFloat = 16
+  static let icon = Font.system(size: 15, weight: .medium)
+}
+
+extension View {
+  func controlBar() -> some View {
+    glassGroup().padding(.horizontal, ControlMetrics.inset).frame(height: ControlMetrics.barHeight)
+  }
+
+  func controlIcon() -> some View {
+    font(ControlMetrics.icon).frame(width: ControlMetrics.height, height: ControlMetrics.height)
+  }
+
+  func controlMenu(_ title: String) -> some View {
+    menuStyle(.button).menuIndicator(.hidden).buttonStyle(ToolActionStyle())
+      .help(title).accessibilityLabel(title)
+  }
+}
+
+struct ToolActionStyle: ButtonStyle {
+  @Environment(\.isEnabled) private var enabled
+  @LocalState private var hovering = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .contentShape(Capsule())
+      .background(
+        Color.primary.opacity(configuration.isPressed ? 0.13 : hovering && enabled ? 0.07 : 0),
+        in: Capsule()
+      )
+      .opacity(enabled ? 1 : 0.55)
+      .onHover { hovering = $0 }
+  }
+}
+
+struct ToolGroup<Content: View>: View {
+  @ViewBuilder let content: Content
+  var body: some View {
+    HStack(spacing: 2) { content }.padding(.horizontal, 3).controlSurface(interactive: false)
+  }
+}
+
+struct IconAction: View {
+  let symbol: String
+  let title: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: symbol).controlIcon()
+    }.buttonStyle(ToolActionStyle()).help(title).accessibilityLabel(title)
+  }
+}
+
+/// One search field for the vocabulary list and article directory. Each manages
+/// its own escape and clear actions so keyboard navigation stays local.
+struct SearchControl: View {
+  let prompt: String
+  @Binding var query: String
+  var focused: FocusState<Bool>.Binding
+  var alwaysShowClear = false
+  let clear: () -> Void
+  let close: () -> Void
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+      TextField(prompt, text: $query).textFieldStyle(.plain)
+        .focused(focused).onAppear { focused.wrappedValue = true }
+        .onExitCommand(perform: close)
+      if alwaysShowClear || !query.isEmpty {
+        Button(action: clear) {
+          Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+        }.buttonStyle(.plain).accessibilityLabel(L("清除搜索", "Clear search"))
+      }
+    }
+    .padding(.horizontal, 10).frame(height: ControlMetrics.height)
+    .controlSurface(interactive: false)
+  }
+}

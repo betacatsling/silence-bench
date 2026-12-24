@@ -19,12 +19,14 @@ struct RenameBook: View {
       HStack {
         Spacer()
         Button(L("取消", "Cancel")) { s.panel = nil }.keyboardShortcut(.cancelAction)
+          .buttonStyle(ActionStyle(prominent: false, compact: true))
         Button(L("重命名", "Rename")) {
           do {
             try s.renameBook(book, to: name)
             s.panel = nil
           } catch { message = error.localizedDescription }
-        }.keyboardShortcut(.defaultAction).disabled(name.clean.isEmpty || name.clean == book)
+        }.keyboardShortcut(.defaultAction).buttonStyle(ActionStyle(compact: true)).disabled(
+          name.clean.isEmpty || name.clean == book)
       }
     }.frame(width: 360).padding(22)
   }

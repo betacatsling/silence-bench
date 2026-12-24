@@ -67,22 +67,22 @@ final class Store: NSObject, ObservableObject {
       item.excerpts = [excerpt] + (item.excerpts ?? [])
     }
     guard item != old else { return }
-    writeNotebook(item)
+    do { try writeNotebook(item) } catch { self.error = error.localizedDescription }
   }
 
-  private func writeNotebook(_ item: NotebookWord) {
-    do {
-      try writableDatabase().setRating(item.word, stars: item.stars, excerpts: item.excerpts)
-      objectWillChange.send()
-      if library.notebook == nil { library.notebook = [:] }
-      library.notebook?[item.id] = item.stars == 0 ? nil : item
-      if scope == .notebook { refreshNotebook() }
-    } catch { self.error = error.localizedDescription }
+  private func writeNotebook(_ item: NotebookWord) throws {
+    try writableDatabase().setRating(item.word, stars: item.stars, excerpts: item.excerpts)
+    objectWillChange.send()
+    if library.notebook == nil { library.notebook = [:] }
+    library.notebook?[item.id] = item.stars == 0 ? nil : item
+    if scope == .notebook { refreshNotebook() }
   }
 
   func removeNotebookWord(_ item: NotebookWord) {
     guard item == library.notebook?[item.id] else { return }
-    writeNotebook(NotebookWord(word: item.word, stars: 0))
+    do { try writeNotebook(NotebookWord(word: item.word, stars: 0)) } catch {
+      self.error = error.localizedDescription
+    }
   }
 
   func addToNotebook(_ word: String, excerpt: NotebookExcerpt? = nil) {
@@ -92,8 +92,10 @@ final class Store: NSObject, ObservableObject {
   func setExcerpt(
     _ word: String, source: NotebookExcerpt, key: WritableKeyPath<NotebookExcerpt, String>,
     text: String
-  ) {
-    guard var item = library.notebook?[word.normal] else { return }
+  ) throws {
+    guard var item = library.notebook?[word.normal] else {
+      throw Problem(L("找不到单词本词条。", "Notebook entry not found."))
+    }
     var snippets = item.excerpts ?? []
     if let i = snippets.firstIndex(where: { $0.sameLocation(as: source) }) {
       guard snippets[i][keyPath: key] != text else { return }
@@ -104,7 +106,7 @@ final class Store: NSObject, ObservableObject {
       snippets.insert(added, at: 0)
     }
     item.excerpts = snippets
-    writeNotebook(item)
+    try writeNotebook(item)
   }
   @Published var query = "" { didSet { if oldValue != query { refresh() } } }
   @Published var panel: Panel?
@@ -120,13 +122,11 @@ final class Store: NSObject, ObservableObject {
   private var previous: (stream: StudyStream, entry: Entry, scheduled: Bool)?
   private let studyDefaults: UserDefaults?
   private var location: StudyLocation?
-  private(set) var practice: NotebookPractice?
   @Published private(set) var revealed = false
   var canUndoAnswer: Bool { previous != nil }
   var position: Int { stream?.position ?? 0 }
   var canStart: Bool {
-    !studying && panel == nil && !importingBook
-      && (scope == .notebook ? !marked.isEmpty : !visible.isEmpty)
+    scope?.book != nil && !studying && panel == nil && !importingBook && !visible.isEmpty
   }
   var selectedWord: String? {
     if reading != nil { return nil }
@@ -145,23 +145,8 @@ final class Store: NSObject, ObservableObject {
   @Published var indexing = false
   @Published var importingBook = false
   var current: Entry? {
-    if studying {
-      guard let stream else { return nil }
-      if let practice {
-        var card = practice.cards[stream.cursor]
-        if let example = library.notebook?[card.word.normal]?.excerpts?.first(where: {
-          $0.id == card.id
-        }) {
-          return example.card(word: card.word)
-        }
-        if let i = index[card.id] { card["note"] = library.entries[i]["note"] }
-        return card
-      }
-      guard let i = index[stream.id] else { return nil }
-      return library.entries[i]
-    }
-    guard let selection, let i = index[selection] else { return nil }
-    return library.entries[i]
+    guard let id = studying ? stream?.id : selection else { return nil }
+    return entry(id)
   }
   var bookTitle: String { scope?.book ?? scope?.title ?? L("全部单词", "All Words") }
   var studyTitle: String {
@@ -173,10 +158,7 @@ final class Store: NSObject, ObservableObject {
     reading = nil
     vocabularyArticle = nil
     if studying { remember(active: false) }
-    if let e = current {
-      if practice != nil { notebookSelection = e.word.normal } else { selection = e.id }
-    }
-    practice = nil
+    if let e = current { selection = e.id }
     stream = nil
     previous = nil
     revealed = false
@@ -245,7 +227,13 @@ final class Store: NSObject, ObservableObject {
         if scope == .notebook { notebookFilter = saved.filter }
         query = saved.query
         refresh()
-        if saved.active { start() }
+        // Legacy sessions in a global list restore the browser, never start a review.
+        if scope == .notebook, let word = saved.notebookWord,
+          marked.contains(where: { $0.id == word })
+        {
+          notebookSelection = word
+        }
+        if saved.active && canStart { start() }
       } else if let book = studyDefaults?.string(forKey: "studyBook"), books.contains(book) {
         // On first launch after the upgrade, continue the previously studied book.
         start()
@@ -360,15 +348,8 @@ final class Store: NSObject, ObservableObject {
     library.entries[i] = entry
     if !studying { refresh() }
   }
-  // Resolve the original row again so a practice card or an old draft can never
-  // replace the entry's scheduling data, spelling or bookmark.
+  // Re-read by ID so an old draft cannot overwrite a schedule or bookmark.
   func setNote(_ value: String, for id: UUID) throws {
-    if let practice, let card = practice.cards.first(where: { $0.id == id }),
-      let source = library.notebook?[card.word.normal]?.excerpts?.first(where: { $0.id == id })
-    {
-      setExcerpt(card.word, source: source, key: \.note, text: value.clean)
-      return
-    }
     guard let i = index[id] else {
       throw Problem(L("找不到原词条，无法保存笔记。", "The original entry could not be found."))
     }
@@ -408,7 +389,7 @@ final class Store: NSObject, ObservableObject {
   }
 
   func star(_ e: Entry) {
-    guard practice == nil, let i = index[e.id] else { return }
+    guard let i = index[e.id] else { return }
     var x = library.entries[i]
     x["star"] = x.starred ? "0" : "1"
     do { try put(x) } catch { self.error = error.localizedDescription }
@@ -484,21 +465,15 @@ final class Store: NSObject, ObservableObject {
     panel = .create(e)
   }
   private func remember(active: Bool) {
-    guard let entry = current else { return }
+    guard let scope, scope.book != nil, let entry = current else { return }
     let point = StudyLocation(
-      scope: scope ?? .all, query: query, filter: scope == .notebook ? notebookFilter : 0,
-      id: entry.id, notebookWord: practice == nil ? nil : entry.word.normal, active: active)
+      scope: scope, query: query, filter: 0, id: entry.id,
+      notebookWord: nil, active: active)
     location = point
     studyDefaults?.set(try? JSONEncoder().encode(point), forKey: "studyLocation")
   }
 
   private func studyEntries() -> [Entry] {
-    if let practice { return practice.cards }
-    if scope == .due {
-      // Include future reviews in the pool so they can become due while we study.
-      return index.matching(library.entries, scope: .all, query: query, now: now)
-        .filter { $0.card != nil }
-    }
     guard case .group(let book, let group) = scope, query.clean.isEmpty else { return visible }
     let bookEntries = index.matching(library.entries, scope: .book(book), query: "", now: now)
     guard let first = visible.first,
@@ -509,45 +484,25 @@ final class Store: NSObject, ObservableObject {
   }
 
   func start() {
-    guard canStart else { return }
+    guard canStart, let book = scope?.book else { return }
     reading = nil
     clearArticleFilter()
     tick()
-    if scope != .due { refresh() }
-    if scope == .notebook {
-      guard !marked.isEmpty else { return }
-      practice = NotebookPractice(words: marked, entries: library.entries)
-    } else {
-      guard !visible.isEmpty else { return }
-      practice = nil
-    }
+    refresh()
     var resume: UUID?
-    if let location, location.scope == scope, location.query == query,
-      scope != .notebook || location.filter == notebookFilter
-    {
-      if let practice {
-        resume = practice.cards.first { $0.word.normal == location.notebookWord }?.id
-      } else {
-        resume = location.id
-      }
-    }
+    if let location, location.scope == scope, location.query == query { resume = location.id }
     if resume == nil, case .group = scope {
       resume =
         visible.filter { $0.due(now) }.min {
           ($0.card?.due ?? .distantFuture) < ($1.card?.due ?? .distantFuture)
         }?.id
     }
-    guard
-      let flow = StudyStream(
-        entries: studyEntries(), now: now, dueOnly: scope == .due, resume: resume)
-    else { return }
-    if let book = scope?.book {
-      studyDefaults?.set(book, forKey: "studyBook")
-      if case .group(_, let g) = scope {
-        studyDefaults?.set(g, forKey: "studyGroup")
-      } else {
-        studyDefaults?.removeObject(forKey: "studyGroup")
-      }
+    guard let flow = StudyStream(entries: studyEntries(), now: now, resume: resume) else { return }
+    studyDefaults?.set(book, forKey: "studyBook")
+    if case .group(_, let group) = scope {
+      studyDefaults?.set(group, forKey: "studyGroup")
+    } else {
+      studyDefaults?.removeObject(forKey: "studyGroup")
     }
     stream = flow
     previous = nil
@@ -567,7 +522,7 @@ final class Store: NSObject, ObservableObject {
   func answer(_ grade: Rating, at date: Date = Date()) throws {
     guard studying, revealed, let stream, let entry = current else { return }
     // Early retries and extra practice must not inflate repetitions or move the due date.
-    let scheduled = practice == nil && (entry.card == nil || entry.due(date))
+    let scheduled = entry.card == nil || entry.due(date)
     var updated = entry
     if scheduled {
       updated = try StudyPlan.review(entry, grade: grade, at: date)
