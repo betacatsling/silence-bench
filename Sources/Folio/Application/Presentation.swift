@@ -13,12 +13,14 @@ extension Scope {
   }
 }
 enum Panel: Identifiable {
+  case progress(String)
   case rename(String)
   case create(Entry)
   case load(SheetData)
   case catalog
   var id: String {
     switch self {
+    case .progress: "progress"
     case .rename: "rename"
     case .create: "create"
     case .load: "load"

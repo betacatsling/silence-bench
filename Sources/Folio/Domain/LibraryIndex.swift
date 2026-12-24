@@ -12,6 +12,26 @@ enum Scope: Hashable, Codable {
   }
 }
 
+/// One entry counts once, including a first answer of "Again".
+struct StudyProgress: Equatable {
+  var studied = 0
+  var total = 0
+  var remaining: Int { total - studied }
+  var fraction: Double { total > 0 ? Double(studied) / Double(total) : 0 }
+}
+
+struct StudyBreakdown {
+  var learning = 0
+  var reviewing = 0
+  var due = 0
+  var nextReview: Date?
+  var ungrouped = StudyProgress()
+}
+
+private extension Entry {
+  var studied: Bool { (card?.reps ?? 0) > 0 }
+}
+
 /// Positions and normalized text are rebuilt on structural changes only.
 struct LibraryIndex {
   private var positions: [UUID: Int] = [:]
@@ -20,6 +40,7 @@ struct LibraryIndex {
   private(set) var books: [String] = []
   private(set) var groups: [String: [String]] = [:]
   private(set) var totals: [Scope: Int] = [:]
+  private var studied: [Scope: Int] = [:]
   private(set) var nextDue: Date?
   private var dueDates: [Date] = []
   private var cursor = 0
@@ -43,6 +64,7 @@ struct LibraryIndex {
         totals[group, default: 0] += 1
       }
       if e.starred { totals[.stars, default: 0] += 1 }
+      if e.studied { adjustStudied(e, by: 1) }
       if let due = e.card?.due { dueDates.append(due) }
     }
     dueDates.sort()
@@ -62,8 +84,39 @@ struct LibraryIndex {
     nextDue = cursor < dueDates.count ? dueDates[cursor] : nil
   }
 
-  /// A review changes only the due date. A bookmark can also affect searchable text.
+  private mutating func adjustStudied(_ entry: Entry, by delta: Int) {
+    studied[.book(entry.book), default: 0] += delta
+    let group = entry["group"]
+    if !group.isEmpty { studied[.group(entry.book, group), default: 0] += delta }
+  }
+
+  func progress(_ book: String, group: String? = nil) -> StudyProgress {
+    let scope = group.map { Scope.group(book, $0) } ?? .book(book)
+    return StudyProgress(studied: studied[scope] ?? 0, total: totals[scope] ?? 0)
+  }
+
+  // Only the detail sheet needs the schedule. Keep the sidebar and study view O(1) per book.
+  func breakdown(_ book: String, entries: [Entry], now: Date) -> StudyBreakdown {
+    var result = StudyBreakdown()
+    for i in membership[.book(book)] ?? [] {
+      let entry = entries[i]
+      if entry["group"].isEmpty {
+        result.ungrouped.total += 1
+        if entry.studied { result.ungrouped.studied += 1 }
+      }
+      guard entry.studied, let card = entry.card else { continue }
+      if card.state == .review { result.reviewing += 1 } else { result.learning += 1 }
+      if card.due <= now {
+        result.due += 1
+      } else if card.due < (result.nextReview ?? .distantFuture) {
+        result.nextReview = card.due
+      }
+    }
+    return result
+  }
+
   mutating func update(at i: Int, from before: Entry, to after: Entry, now: Date) {
+    if before.studied != after.studied { adjustStudied(after, by: after.studied ? 1 : -1) }
     if before.starred != after.starred { totals[.stars, default: 0] += after.starred ? 1 : -1 }
     if before.data != after.data { text[i] = Self.fold(after.searchable) }
     if before.card?.due != after.card?.due {
