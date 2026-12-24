@@ -48,13 +48,15 @@ final class UpdateTests: XCTestCase {
     let driver = UpdateController(store: store)
     driver.offer(version: "2.0") { _ in }
     driver.perform()
-    store.studying = true
+    try store.commit(Library(entries: [Entry(book: "Book", data: ["word": "tide"])]))
+    store.openBook("Book")
+    XCTAssertTrue(store.studying)
     var installed = false
     driver.showReady { installed = $0 == .install }
     driver.perform()
     XCTAssertFalse(installed)
     XCTAssertEqual(driver.phase, .ready)
-    store.studying = false
+    store.browse()
     driver.perform()
     XCTAssertTrue(installed)
   }

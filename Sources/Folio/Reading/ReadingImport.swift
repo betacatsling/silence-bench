@@ -130,18 +130,19 @@ enum ReadingImport {
   {
     let groups = Dictionary(
       grouping: entries.filter {
-        $0.book == book && !$0["原文路径"].isEmpty && !excluding.contains($0["原文路径"])
-      }, by: { $0["原文路径"] })
+        $0.book == book && !$0[Entry.sourcePathKey].isEmpty
+          && !excluding.contains($0[Entry.sourcePathKey])
+      }, by: { $0[Entry.sourcePathKey] })
     var result = [ReadingArticle]()
     var seen = Set<String>()
     for entry in entries where entry.book == book {
-      let path = entry["原文路径"]
+      let path = entry[Entry.sourcePathKey]
       guard let rows = groups[path], seen.insert(path).inserted else { continue }
       guard let file = SourceLinks.resolve(path, folder: folder) else {
         throw Problem("Missing source: \(path)")
       }
       var article = try parse(
-        file: file, book: book, path: path, source: entry["source"],
+        file: file, book: book, path: path, source: entry[.source],
         imageRoot: folder.resolvingSymlinksInPath().deletingLastPathComponent())
       article.connect(rows)
       result.append(article)

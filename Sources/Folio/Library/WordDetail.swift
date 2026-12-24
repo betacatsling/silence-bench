@@ -1,0 +1,134 @@
+import SwiftUI
+
+/// Own the scroll proxy and dictionary anchors together. Reset the lookup when a
+/// headword changes, but keep its containing editor alive while a note is saved.
+struct WordDetail<Content: View>: View {
+  enum Layout { case standard, inspector }
+
+  let word: String
+  var layout: Layout = .standard
+  var showsHeadword = true
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    ScrollViewReader { proxy in
+      ScrollView {
+        VStack(alignment: .leading, spacing: layout == .inspector ? 21 : 24) {
+          content
+          Divider()
+          ReferencePane(word: word, scroll: proxy, showsHeadword: showsHeadword).id(word)
+        }
+        .frame(maxWidth: 680, alignment: .leading)
+        .padding(.horizontal, layout == .inspector ? 26 : 38)
+        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity)
+      }
+    }
+  }
+}
+
+struct Headword: View {
+  enum Size: CGFloat {
+    case reference = 32
+    case compact = 38
+    case standard = 42
+    case study = 66
+  }
+
+  let word: String
+  let size: Size
+
+  init(_ word: String, size: Size = .standard) {
+    self.word = word
+    self.size = size
+  }
+
+  var body: some View {
+    Text(word)
+      .font(
+        .system(size: size.rawValue, weight: size == .reference ? .bold : .semibold, design: .serif)
+      )
+      .minimumScaleFactor(size == .study ? 0.55 : 0.7)
+      .fixedSize(horizontal: false, vertical: true)
+      .textSelection(.enabled)
+      .accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// Keep both accents and all five rating buttons available at narrow widths.
+struct RatedHeadword: View {
+  let word: String
+  let size: Headword.Size
+  var showsPronunciation = true
+
+  @ViewBuilder private var pronunciation: some View {
+    if showsPronunciation { Pronunciation(text: word).fixedSize() }
+  }
+
+  private var rating: some View { PersonalStars(word: word).fixedSize() }
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) {
+        Headword(word, size: size).fixedSize()
+        pronunciation
+        Spacer(minLength: 0)
+        rating
+      }
+      VStack(alignment: .leading, spacing: 7) {
+        Headword(word, size: size)
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 10) {
+            pronunciation
+            Spacer(minLength: 0)
+            rating
+          }
+          VStack(alignment: .leading, spacing: 5) {
+            pronunciation
+            rating
+          }
+        }
+      }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+
+struct PronunciationRow: View {
+  let word: String
+  let ipa: String
+  enum Size: CGFloat {
+    case compact = 16
+    case standard = 17
+    case study = 21
+  }
+  var size: Size = .standard
+
+  var body: some View {
+    HStack(spacing: 12) {
+      if !ipa.isEmpty {
+        Text(ipa).font(.system(size: size.rawValue)).foregroundStyle(.secondary)
+          .lineLimit(size == .compact ? 1 : nil).minimumScaleFactor(0.75)
+      }
+      Pronunciation(text: word)
+    }
+  }
+}
+
+struct WordListRow<Badges: View, Subtitle: View>: View {
+  let word: String
+  var lines = 1
+  @ViewBuilder let badges: Badges
+  @ViewBuilder let subtitle: Subtitle
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack {
+        Text(word).font(.system(size: 15, weight: .medium)).lineLimit(lines)
+        Spacer()
+        badges
+      }
+      subtitle.foregroundStyle(.secondary).lineLimit(1).font(.system(size: 12))
+    }
+    .padding(.vertical, 7).listRowSeparator(.hidden)
+  }
+}

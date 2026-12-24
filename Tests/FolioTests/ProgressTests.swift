@@ -122,12 +122,12 @@ final class ProgressTests: XCTestCase {
       due: Date().addingTimeInterval(-60), stability: 5, difficulty: 5, scheduledDays: 3,
       reps: 3, state: .review, lastReview: Date().addingTimeInterval(-259200))
     try store.commit(Library(entries: [old, entry("shore"), entry("tide", book: "Other")]))
-    store.scope = .group("Coast", "A")
+    store.selectLibraryScope(.group("Coast", "A"))
     store.query = "shore"
     let expected = BookCounts(mastered: 1, due: 1)
     XCTAssertEqual(store.bookCounts("Coast"), expected)
     store.mark(old.word, 4)
-    store.scope = .notebook
+    store.selectLibraryScope(.notebook)
     store.start()
     XCTAssertFalse(store.studying)
     store.reveal()

@@ -185,7 +185,7 @@ extension Store {
     guard panel == nil, selectedWord != nil else { return false }
     switch action {
     case .readWord, .copyWord: return true
-    case .readExample: return current?["example"].isEmpty == false
+    case .readExample: return current?[.example].isEmpty == false
     case .bookmark: return current != nil
     default: return false
     }
@@ -195,7 +195,7 @@ extension Store {
     guard canPerformWordAction(action), let word = selectedWord else { return }
     switch action {
     case .readWord: speak(word)
-    case .readExample: if let current { speak(current["example"]) }
+    case .readExample: if let current { speak(current[.example]) }
     case .bookmark: if let current { star(current) }
     case .copyWord:
       NSPasteboard.general.clearContents()

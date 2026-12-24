@@ -10,7 +10,8 @@ struct ReferencePane: View {
     case source(String)
   }
 
-  @EnvironmentObject private var s: Store
+  @EnvironmentObject private var store: Store
+  @EnvironmentObject private var settings: AppSettings
   @Environment(\.openSettings) private var openSettings
   @LocalState private var term = ""
   @LocalState private var hits = [DictionaryLookup]()
@@ -18,7 +19,7 @@ struct ReferencePane: View {
   @LocalState private var expandedSources = Set<String>()
 
   private var target: String { term.isEmpty ? word : term }
-  private var query: [String] { [target] + s.dictionaries }
+  private var query: [String] { [target] + settings.dictionaries }
   private var busy: Bool { query != loaded }
   private func title(_ name: String) -> String {
     name == Reference.system ? L("系统词典", "System Dictionary") : name
@@ -66,7 +67,7 @@ struct ReferencePane: View {
       .task(id: query) {
         let request = query
         let t = target
-        let sources = s.dictionaries
+        let sources = settings.dictionaries
         expandedSources.removeAll()
         let work = Task.detached(priority: .userInitiated) {
           DictionaryLookup.search(term: t, sources: sources)
@@ -82,11 +83,6 @@ struct ReferencePane: View {
       }
   }
 
-  private var headword: some View {
-    Text(target).font(.system(size: 32, weight: .bold, design: .serif))
-      .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-  }
-
   @ViewBuilder private func metadata(_ info: ArticleHeading) -> some View {
     if !info.pronunciation.isEmpty {
       Text(info.pronunciation).font(.system(size: 16, design: .serif))
@@ -100,34 +96,12 @@ struct ReferencePane: View {
     }
   }
 
-  @ViewBuilder private var pronunciation: some View {
-    if s.scope == .notebook || !term.isEmpty { Pronunciation(text: target) }
-  }
-
   private var heading: some View {
     VStack(spacing: 14) {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 12) {
-          headword.fixedSize()
-          pronunciation.fixedSize()
-          Spacer(minLength: 0)
-          PersonalStars(word: target).fixedSize()
-        }
-        VStack(alignment: .leading, spacing: 7) {
-          headword
-          ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-              pronunciation.fixedSize()
-              Spacer(minLength: 0)
-              PersonalStars(word: target).fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 5) {
-              pronunciation
-              PersonalStars(word: target)
-            }
-          }
-        }.frame(maxWidth: .infinity, alignment: .leading)
-      }.id(target.normal)
+      RatedHeadword(
+        word: target, size: .reference,
+        showsPronunciation: store.scope == .notebook || !term.isEmpty
+      ).id(target.normal)
       Divider()
     }
   }
@@ -158,7 +132,7 @@ struct ReferencePane: View {
     let label = L("词典目录", "Dictionaries")
     return Menu {
       if !busy {
-        ForEach(s.dictionaries, id: \.self) { name in
+        ForEach(settings.dictionaries, id: \.self) { name in
           let hit = hits.first { $0.source == name }
           Button(menuTitle(name, hit)) { jump(to: .source(name)) }
             .disabled(hit == nil)
@@ -166,7 +140,7 @@ struct ReferencePane: View {
         Divider()
       }
       Button(L("词典优先级…", "Dictionary Priority…")) {
-        s.settingsTab = 2
+        settings.settingsTab = .dictionaries
         openSettings()
       }
       if !Reference.components(word).isEmpty {
@@ -177,16 +151,16 @@ struct ReferencePane: View {
         }
       }
       Divider()
-      Button(L("导入独立词典…", "Import Dictionary…")) { s.addDictionary() }
+      Button(L("导入独立词典…", "Import Dictionary…")) { store.addDictionary() }
       Button(L("打开 macOS 词典", "Open macOS Dictionary")) { openDictionary() }
     } label: {
       HStack(spacing: 5) {
-        Text(label).font(.system(size: 13, weight: .medium))
+        Text(label).font(ControlMetrics.label)
           .lineLimit(1).truncationMode(.middle)
         Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
       }
       .foregroundStyle(.secondary)
-      .padding(.horizontal, 10).frame(height: 30)
+      .padding(.horizontal, 10).frame(height: ControlMetrics.compactHeight)
     }
     .controlMenu(label).controlSurface()
     .accessibilityIdentifier("folio.dictionary")
@@ -238,7 +212,7 @@ struct ReferencePane: View {
           HStack(spacing: 10) { metadata(info) }
         }
         matchNotice(hit)
-      }.id([hit.source, target, String(expanded), s.uiLanguage])
+      }.id([hit.source, target, String(expanded), settings.uiLanguage])
     } else {
       matchNotice(hit)
       VStack(alignment: .leading, spacing: 13) {

@@ -15,6 +15,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
   @GestureState private var drag: CGFloat = 0
 
   var body: some View {
+    let motion: Animation? = reduceMotion ? nil : .easeInOut(duration: 0.30)
     GeometryReader { geo in
       let width = geo.size.width
       let range = 198.0...max(198, min(380, width - 350))
@@ -39,7 +40,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
           .allowsHitTesting(!reading)
           .accessibilityHidden(reading)
           .offset(x: reading ? -list : 0)
-          .animation(reduceMotion ? nil : .easeInOut(duration: 0.30), value: reading)
+          .animation(motion, value: reading)
 
         // Retain both text layouts during a reversal. Only the column's
         // position animates. Neither the controls nor the text cross-fade.
@@ -54,11 +55,12 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
         .frame(width: width, height: geo.size.height, alignment: .leading)
         .background(paper)
         .overlay(alignment: .leading) {
-          Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1).offset(x: -1)
+          Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+            .background(paper).offset(x: -1)
         }
         .geometryGroup()
         .offset(x: split + 1)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.30), value: reading)
+        .animation(motion, value: reading)
 
         if !reading {
           Color.clear.frame(width: 9)
@@ -96,7 +98,7 @@ extension View {
       .opacity(active ? 1 : 0)
       .allowsHitTesting(active)
       .accessibilityHidden(!active)
-      .disabled(!active)
+      .transition(.identity)
       .transaction { $0.animation = nil }
   }
 }

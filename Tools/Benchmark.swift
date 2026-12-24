@@ -47,26 +47,27 @@ import Foundation
       }
       print("N=\(size) JSON=\(bytes) bytes")
       print(String(format: "JSON save %.3f ms, 5 searches %.3f ms", oldSave, oldSearch))
-      #if INDEXED
-        let db = try LibraryDatabase(folder: temp.appending(path: "store-\(size)"))
-        try db.replace(with: library)
-        let index = LibraryIndex(entries: library.entries)
-        let newSave = try median {
-          library.entries[row].card = Card()
-          try db.update(library.entries[row])
-          return 1
+      let db = try LibraryDatabase(folder: temp.appending(path: "store-\(size)"))
+      try db.replace(with: library)
+      let index = LibraryIndex(entries: library.entries)
+      let newSave = try median {
+        library.entries[row].card = Card()
+        try db.update(library.entries[row])
+        return 1
+      }
+      let newSearch = median {
+        terms.reduce(0) { total, key in
+          total + index.matching(library.entries, scope: .all, query: key, now: Date()).count
         }
-        let newSearch = median {
-          terms.reduce(0) { total, key in
-            total + index.matching(library.entries, scope: .all, query: key, now: Date()).count
-          }
-        }
-        for key in terms {
-          let old = library.entries.filter { $0.searchable.localizedCaseInsensitiveContains(key) }
-          precondition(index.matching(library.entries, scope: .all, query: key, now: Date()) == old)
-        }
-        print(String(format: "SQLite save %.3f ms, 5 searches %.3f ms", newSave, newSearch))
-      #endif
+      }
+      // Keep correctness checks outside the timed loops. No machine-specific time limits.
+      let reloaded = try db.load()
+      precondition(reloaded.entries == library.entries, "SQLite did not preserve all entries")
+      for key in terms {
+        let old = library.entries.filter { $0.searchable.localizedCaseInsensitiveContains(key) }
+        precondition(index.matching(library.entries, scope: .all, query: key, now: Date()) == old)
+      }
+      print(String(format: "SQLite save %.3f ms, 5 searches %.3f ms", newSave, newSearch))
     }
   }
 }

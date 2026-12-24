@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct RenameBook: View {
-  @EnvironmentObject var s: Store
+  @EnvironmentObject private var store: Store
   let book: String
   @LocalState private var name: String
   @LocalState private var message = ""
@@ -16,18 +16,15 @@ struct RenameBook: View {
       TextField(L("词书名称", "Book name"), text: $name).controlSize(.large)
         .onChange(of: name) { message = "" }
       if !message.isEmpty { Text(message).foregroundStyle(.red) }
-      HStack {
-        Spacer()
-        Button(L("取消", "Cancel")) { s.panel = nil }.keyboardShortcut(.cancelAction)
-          .buttonStyle(ActionStyle(prominent: false, compact: true))
-        Button(L("重命名", "Rename")) {
-          do {
-            try s.renameBook(book, to: name)
-            s.panel = nil
-          } catch { message = error.localizedDescription }
-        }.keyboardShortcut(.defaultAction).buttonStyle(ActionStyle(compact: true)).disabled(
-          name.clean.isEmpty || name.clean == book)
-      }
+      SheetActions(
+        confirmTitle: L("重命名", "Rename"), disabled: name.clean.isEmpty || name.clean == book,
+        cancel: { store.panel = nil }
+      ) {
+        do {
+          try store.renameBook(book, to: name)
+          store.panel = nil
+        } catch { message = error.localizedDescription }
+      }.frame(maxWidth: .infinity, alignment: .trailing)
     }.frame(width: 360).padding(22)
   }
 }

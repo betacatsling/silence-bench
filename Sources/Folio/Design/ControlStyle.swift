@@ -4,14 +4,27 @@ enum ControlMetrics {
   static let height: CGFloat = 34
   static let barHeight: CGFloat = 54
   static let inset: CGFloat = 16
+  static let windowInset: CGFloat = 92
+  static let compactHeight: CGFloat = 30
+  static let label = Font.system(size: 13, weight: .medium)
   static let icon = Font.system(size: 15, weight: .medium)
 }
 
-extension View {
-  func controlBar() -> some View {
-    glassGroup().padding(.horizontal, ControlMetrics.inset).frame(height: ControlMetrics.barHeight)
-  }
+/// Reserve the same leading edge in any column touching the window buttons.
+struct ControlBar<Content: View>: View {
+  var avoidsWindowButtons = false
+  @ViewBuilder let content: Content
 
+  var body: some View {
+    HStack(spacing: 6) { content }
+      .glassGroup()
+      .padding(.leading, avoidsWindowButtons ? ControlMetrics.windowInset : ControlMetrics.inset)
+      .padding(.trailing, ControlMetrics.inset)
+      .frame(height: ControlMetrics.barHeight)
+  }
+}
+
+extension View {
   func controlIcon() -> some View {
     font(ControlMetrics.icon).frame(width: ControlMetrics.height, height: ControlMetrics.height)
   }
@@ -54,6 +67,35 @@ struct IconAction: View {
     Button(action: action) {
       Image(systemName: symbol).controlIcon()
     }.buttonStyle(ToolActionStyle()).help(title).accessibilityLabel(title)
+  }
+}
+
+struct ToolMenu<Content: View>: View {
+  let symbol: String
+  let title: String
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    Menu {
+      content
+    } label: {
+      Image(systemName: symbol).controlIcon()
+    }.controlMenu(title)
+  }
+}
+
+struct LabeledAction: View {
+  let symbol: String
+  let title: String
+  var role: SurfaceRole = .neutral
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Label(title, systemImage: symbol)
+        .font(ControlMetrics.label).foregroundStyle(role == .accent ? accent : Color.secondary)
+        .padding(.horizontal, 10).frame(height: ControlMetrics.height)
+    }.buttonStyle(ToolActionStyle()).controlSurface(role)
   }
 }
 

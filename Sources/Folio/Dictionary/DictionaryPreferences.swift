@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DictionaryPreferences: View {
-  @EnvironmentObject private var store: Store
+  @EnvironmentObject private var settings: AppSettings
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(L("词典优先级", "Dictionary Priority")).font(.headline)
@@ -13,8 +13,8 @@ struct DictionaryPreferences: View {
       )
       .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       List {
-        ForEach(store.dictionaries, id: \.self) { name in
-          if let index = store.dictionaries.firstIndex(of: name) {
+        ForEach(settings.dictionaries, id: \.self) { name in
+          if let index = settings.dictionaries.firstIndex(of: name) {
             HStack(spacing: 10) {
               Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
               Text("\(index+1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 17)
@@ -25,32 +25,37 @@ struct DictionaryPreferences: View {
               arrow(up: false, index: index)
             }.padding(.vertical, 6).contentShape(Rectangle())
           }
-        }.onMove { from, to in store.dictionaries.move(fromOffsets: from, toOffset: to) }
-      }.listStyle(.inset).clipShape(RoundedRectangle(cornerRadius: 9))
+        }.onMove { from, to in settings.moveDictionaries(from: from, to: to) }
+      }.listStyle(.inset).clipShape(RoundedRectangle(cornerRadius: 10))
       HStack {
-        Button {
-          store.addDictionary()
-        } label: {
-          Label(L("导入词典…", "Import Dictionary…"), systemImage: "plus")
-        }.buttonStyle(ActionStyle(prominent: false, compact: true)).disabled(store.indexing)
+        ImportDictionaryButton()
         Spacer()
         Text(L("用于资料库、单词本和学习页", "Applies to the library, notebook and study view."))
           .font(.caption).foregroundStyle(.secondary)
       }
-    }.padding(22)
+    }.padding(20)
   }
   private func arrow(up: Bool, index: Int) -> some View {
     let next = index + (up ? -1 : 1)
     let title = up ? L("上移", "Move up") : L("下移", "Move down")
     return Button {
-      guard store.dictionaries.indices.contains(next) else { return }
-      store.dictionaries.swapAt(index, next)
+      guard settings.dictionaries.indices.contains(next) else { return }
+      settings.moveDictionaries(from: IndexSet(integer: index), to: up ? next : next + 1)
     } label: {
       Image(systemName: up ? "chevron.up" : "chevron.down")
         .font(.system(size: 11, weight: .semibold)).frame(width: 22, height: 22)
         .contentShape(Rectangle())
     }.buttonStyle(.borderless).help(title).accessibilityLabel(title)
       .accessibilityIdentifier("folio.order.\(index).\(up ? "up" : "down")")
-      .disabled(!store.dictionaries.indices.contains(next))
+      .disabled(!settings.dictionaries.indices.contains(next))
+  }
+}
+
+private struct ImportDictionaryButton: View {
+  @EnvironmentObject private var store: Store
+  var body: some View {
+    Button(action: store.addDictionary) {
+      Label(L("导入词典…", "Import Dictionary…"), systemImage: "plus")
+    }.buttonStyle(.sheetSecondary).disabled(store.indexing)
   }
 }

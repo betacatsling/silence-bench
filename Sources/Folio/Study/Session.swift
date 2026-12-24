@@ -2,22 +2,22 @@ import FSRS
 import SwiftUI
 
 struct Session: View {
-  @EnvironmentObject var s: Store
-  @AppStorage("showExample") var showExample = true
+  @EnvironmentObject private var store: Store
+  @EnvironmentObject private var settings: AppSettings
   @LocalState private var message = ""
 
   private func handleKey(_ event: NSEvent) -> Bool {
-    guard s.studying, s.current != nil, s.panel == nil, s.error == nil,
-      s.removing == nil, s.removingBook == nil, s.removingNotebookWord == nil,
+    guard store.isShowingStudy, store.current != nil, store.panel == nil, store.error == nil,
+      store.pendingRemoval == nil,
       let key = KeyboardShortcut(event: event)
     else { return false }
-    if key == KeyboardShortcut("z"), s.canUndoAnswer {
+    if key == KeyboardShortcut("z"), store.canUndoAnswer {
       if !event.isARepeat { undo() }
       return true
     }
-    guard let action = s.shortcuts.studyAction(for: key, revealed: s.revealed) else {
+    guard let action = settings.shortcuts.studyAction(for: key, revealed: store.revealed) else {
       // Don't let a held review key act on a scroll view after the card changes.
-      return ShortcutAction.review.contains { s.shortcuts[$0] == key }
+      return ShortcutAction.review.contains { settings.shortcuts[$0] == key }
     }
     if !event.isARepeat { perform(action) }
     return true
@@ -25,34 +25,34 @@ struct Session: View {
 
   private func perform(_ action: ShortcutAction) {
     switch action {
-    case .reveal: s.reveal()
+    case .reveal: store.reveal()
     case .missed: rate(.again)
     case .known: rate(.good)
-    default: s.performWordAction(action)
+    default: store.performWordAction(action)
     }
   }
 
   private func rate(_ grade: Rating) {
     do {
-      try s.answer(grade)
+      try store.answer(grade)
       message = ""
     } catch { message = error.localizedDescription }
   }
 
   private func undo() {
     do {
-      try s.undoAnswer()
+      try store.undoAnswer()
       message = ""
     } catch { message = error.localizedDescription }
   }
 
   var body: some View {
     VStack(spacing: 0) {
-      if let e = s.current {
-        controls(e)
+      if let entry = store.current {
+        controls(entry)
         Group {
-          if s.revealed { back(e) } else { front(e) }
-        }.id(s.position).frame(maxWidth: .infinity, maxHeight: .infinity)
+          if store.revealed { back(entry) } else { front(entry) }
+        }.id(store.position).frame(maxWidth: .infinity, maxHeight: .infinity)
         if !message.isEmpty { Text(message).foregroundStyle(.red) }
         actions.glassGroup().padding(.horizontal, 24).padding(.vertical, 25)
       }
@@ -60,67 +60,52 @@ struct Session: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Color(nsColor: .textBackgroundColor))
     .background { WindowKeyHandler(handle: handleKey) }
-    .onChange(of: s.position) { s.voicePlayer.stop() }
-    .onDisappear { s.voicePlayer.stop() }
-    .onExitCommand { if s.revealed { s.hideAnswer() } else { s.browse() } }
+    .onChange(of: store.position) { store.voicePlayer.stop() }
+    .onDisappear { store.voicePlayer.stop() }
+    .onExitCommand { if store.revealed { store.hideAnswer() } else { store.browse() } }
   }
 
-  private func controls(_ e: Entry) -> some View {
+  private func controls(_ entry: Entry) -> some View {
     let undoTitle = L("撤销上一次作答", "Undo Last Answer")
-    return HStack(spacing: 8) {
-      Button {
-        s.browse()
-      } label: {
-        Label(L("资料库", "Library"), systemImage: "chevron.left")
-          .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-          .padding(.horizontal, 10).frame(height: ControlMetrics.height)
-      }.buttonStyle(ToolActionStyle()).controlSurface().help(ShortcutAction.library.title)
-      if !s.revealed, let point = s.origins(e).first {
-        Button {
-          s.reading = point
-        } label: {
-          Label(L("回到原句", "Show in article"), systemImage: "text.viewfinder")
-            .font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 10).frame(height: ControlMetrics.height)
-        }.buttonStyle(ToolActionStyle()).foregroundStyle(accent).controlSurface(.accent)
+    return ControlBar(avoidsWindowButtons: true) {
+      LabeledAction(symbol: "chevron.left", title: L("资料库", "Library")) {
+        store.browse()
+      }.help(ShortcutAction.library.title)
+      if !store.revealed, let point = store.origins(entry).first {
+        LabeledAction(symbol: "text.viewfinder", title: L("回到原句", "Show in article"), role: .accent)
+        {
+          store.openReading(point)
+        }
       }
       Spacer()
-      if s.indexing { ProgressView().controlSize(.small) }
+      if store.indexing { ProgressView().controlSize(.small) }
       ToolGroup {
         IconAction(symbol: "arrow.uturn.backward", title: undoTitle, action: undo)
-          .disabled(!s.canUndoAnswer)
-        Menu {
+          .disabled(!store.canUndoAnswer)
+        ToolMenu(symbol: "book.closed", title: L("切换词书", "Switch Book")) {
           BookOptions()
-        } label: {
-          Image(systemName: "book.closed").controlIcon()
-        }.controlMenu(L("切换词书", "Switch Book")).help(s.studyTitle)
-        BookmarkControl(entry: e)
+        }.help(store.studyTitle)
+        BookmarkControl(entry: entry)
       }
-    }.glassGroup().padding(.leading, 92).padding(.trailing, ControlMetrics.inset)
-      .frame(height: ControlMetrics.barHeight)
+    }
   }
 
-  func front(_ e: Entry) -> some View {
+  func front(_ entry: Entry) -> some View {
     GeometryReader { geo in
       ScrollView {
         VStack(spacing: 0) {
           Spacer(minLength: 20)
-          if !e["group"].isEmpty {
-            Text(e["group"]).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+          if !entry[.group].isEmpty {
+            Text(entry[.group]).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
               .padding(.bottom, 18)
           }
-          Text(e.word).font(.system(size: 66, weight: .semibold, design: .serif))
-            .minimumScaleFactor(0.55).multilineTextAlignment(.center).textSelection(.enabled)
-          HStack(spacing: 12) {
-            if !e["ipa"].isEmpty {
-              Text(e["ipa"]).font(.system(size: 21)).foregroundStyle(.secondary)
-            }
-            Pronunciation(text: e.word)
-          }.padding(.top, 12)
-          if showExample && !e["example"].isEmpty {
+          Headword(entry.word, size: .study).multilineTextAlignment(.center)
+          PronunciationRow(word: entry.word, ipa: entry[.ipa], size: .study).padding(.top, 12)
+          if settings.showExample && !entry[.example].isEmpty {
             Spacer().frame(height: 44)
-            SpokenExample(text: e["example"], centered: true)
-            let source = [e["source"], e["scene"]].filter { !$0.isEmpty }.joined(separator: "  ›  ")
+            SpokenExample(text: entry[.example], centered: true)
+            let source = [entry[.source], entry[.scene]].filter { !$0.isEmpty }.joined(
+              separator: "  ›  ")
             if !source.isEmpty {
               Text(source).font(.system(size: 14)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).padding(.top, 16)
@@ -132,22 +117,22 @@ struct Session: View {
       }
     }
   }
-  func back(_ e: Entry) -> some View {
+  func back(_ entry: Entry) -> some View {
     HStack(alignment: .top, spacing: 0) {
       ScrollView {
-        Page(e: e, studying: true).padding(.horizontal, 34).padding(.vertical, 12)
+        Page(entry: entry, studying: true).padding(.horizontal, 34).padding(.vertical, 12)
       }.frame(maxWidth: .infinity)
       Divider()
       ScrollViewReader { scroll in
         ScrollView {
-          ReferencePane(word: e.word, scroll: scroll).padding(.horizontal, 28).padding(
+          ReferencePane(word: entry.word, scroll: scroll).padding(.horizontal, 28).padding(
             .vertical, 16)
         }.frame(maxWidth: .infinity)
       }
     }.frame(maxWidth: 1360)
   }
   @ViewBuilder private var actions: some View {
-    if !s.revealed {
+    if !store.revealed {
       Button {
         perform(.reveal)
       } label: {
@@ -166,24 +151,29 @@ struct Session: View {
 }
 
 struct BookOptions: View {
-  @EnvironmentObject var s: Store
+  @EnvironmentObject private var store: Store
   var body: some View {
     Section(L("切换词书", "Switch Book")) {
-      ForEach(s.books, id: \.self) { b in
+      ForEach(store.books, id: \.self) { book in
         Button {
-          s.openBook(b)
+          store.openBook(book)
         } label: {
-          if s.scope == .book(b) { Label(b, systemImage: "checkmark") } else { Text(b) }
+          if store.scope == .book(book) {
+            Label(book, systemImage: "checkmark")
+          } else {
+            Text(book)
+          }
         }
       }
     }
-    if let b = s.scope?.book, let groups = s.groups[b] {
+    if let book = store.scope.book, let groups = store.groups[book] {
       Menu(L("按篇章学习", "Study a chapter")) {
-        ForEach(groups, id: \.self) { g in Button(g) { s.openBook(b, group: g) } }
+        ForEach(groups, id: \.self) { group in Button(group) { store.openBook(book, group: group) }
+        }
       }
     }
     Divider()
-    Button(L("添加内置词书…", "Add a built-in book…")) { s.panel = .catalog }
-    Button(L("导入自己的词书…", "Import a book…")) { s.choose() }
+    Button(L("添加内置词书…", "Add a built-in book…")) { store.panel = .catalog }
+    Button(L("导入自己的词书…", "Import a book…")) { store.choose() }
   }
 }

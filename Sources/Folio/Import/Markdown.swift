@@ -10,7 +10,7 @@ extension SheetData {
     var afterSource = false
     var table = [String]()
     func flush() {
-      if item["word"]?.isEmpty == false { entries.append(item) }
+      if item[.word]?.isEmpty == false { entries.append(item) }
       item = [:]
       supplement = nil
       afterSource = false
@@ -23,13 +23,13 @@ extension SheetData {
         let cells = l.dropFirst().dropLast().components(separatedBy: "|").map(\.clean)
         if cells.allSatisfy({ $0.allSatisfy { "-: ".contains($0) } }) { continue }
         if table.isEmpty {
-          table = cells.map { guess($0) == "+" ? $0 : guess($0) }
+          table = cells.map { EntryField.matching($0)?.rawValue ?? $0 }
           continue
         }
-        if table.contains("word") {
-          var d = ["group": group]
+        if table.contains(EntryField.word.rawValue) {
+          var d = [EntryField.group.rawValue: group]
           for (k, v) in zip(table, cells) where !v.isEmpty { d[k] = v }
-          if d["word"] != nil { entries.append(d) }
+          if d[.word] != nil { entries.append(d) }
         }
         continue
       }
@@ -45,7 +45,9 @@ extension SheetData {
       }
       if l.hasPrefix("## ") {
         flush()
-        item = ["word": String(l.dropFirst(3)).clean, "group": group]
+        item = [
+          EntryField.word.rawValue: String(l.dropFirst(3)).clean, EntryField.group.rawValue: group,
+        ]
         continue
       }
       guard !item.isEmpty else { continue }
@@ -64,38 +66,39 @@ extension SheetData {
         append(key, l.replacingOccurrences(of: "*", with: ""))
         supplement = nil
       } else if l.hasPrefix(">") {
-        append(item["example"] == nil ? "example" : "translation", String(l.dropFirst()).clean)
+        let field: EntryField = item[.example] == nil ? .example : .translation
+        append(field.rawValue, String(l.dropFirst()).clean)
       } else if l.hasPrefix("["), let end = l.firstIndex(of: "]"),
         let split = l.firstIndex(of: "›"), end < split
       {
-        item["source"] = String(l.dropFirst().prefix(while: { $0 != "]" }))
-        item["scene"] = String(l[l.index(after: split)...]).clean
+        item[.source] = String(l.dropFirst().prefix(while: { $0 != "]" }))
+        item[.scene] = String(l[l.index(after: split)...]).clean
         let path = String(l[l.index(after: end)..<split]).clean
         if path.hasPrefix("(") && path.hasSuffix(")") {
-          item["原文路径"] = String(path.dropFirst().dropLast())
+          item[Entry.sourcePathKey] = String(path.dropFirst().dropLast())
         }
         afterSource = true
       } else if l.contains("**") && (l.hasPrefix("/") || l.hasPrefix("★")) {
-        if l.hasPrefix("★") { item["star"] = "1" }
+        if l.hasPrefix("★") { item[.star] = "1" }
         let parts = l.components(separatedBy: "**")
-        item["meaning"] = parts[1]
+        item[.meaning] = parts[1]
         let prefix = parts[0].replacingOccurrences(of: "★", with: "").clean
         if let last = prefix.lastIndex(of: "/") {
-          item["ipa"] = String(prefix[...last])
-          item["pos"] =
+          item[.ipa] = String(prefix[...last])
+          item[.pos] =
             String(prefix[prefix.index(after: last)...]).replacingOccurrences(of: "*", with: "")
             .clean
         }
       } else if let p = l.firstIndex(where: { $0 == "：" || $0 == ":" }),
-        guess(String(l[..<p])) != "+"
+        let field = EntryField.matching(String(l[..<p]))
       {
-        append(guess(String(l[..<p])), String(l[l.index(after: p)...]).clean)
-      } else if !afterSource && item["meaning"] == nil {
-        item["meaning"] = l
-      } else if !afterSource && item["definition"] == nil && item["example"] == nil {
-        item["definition"] = l
+        append(field.rawValue, String(l[l.index(after: p)...]).clean)
+      } else if !afterSource && item[.meaning] == nil {
+        item[.meaning] = l
+      } else if !afterSource && item[.definition] == nil && item[.example] == nil {
+        item[.definition] = l
       } else {
-        append("note", l)
+        append(EntryField.note.rawValue, l)
       }
     }
     flush()

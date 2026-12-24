@@ -75,7 +75,7 @@ struct LibraryIndex {
       if totals[book] == nil { books.append(e.book) }
       membership[book, default: []].append(i)
       totals[book, default: 0] += 1
-      let name = e["group"]
+      let name = e[.group]
       if !name.isEmpty {
         let group = Scope.group(e.book, name)
         if totals[group] == nil { groups[e.book, default: []].append(name) }
@@ -123,12 +123,16 @@ struct LibraryIndex {
     advance(to: now)
   }
 
+  func matches(_ position: Int, foldedQuery key: String) -> Bool {
+    key.isEmpty || text[position].range(of: key, options: .literal) != nil
+  }
+
   func matching(_ entries: [Entry], scope: Scope?, query: String, now: Date) -> [Entry] {
     let key = Self.fold(query.clean)
     func matches(_ i: Int) -> Bool {
       if scope == .stars && !entries[i].starred { return false }
       if scope == .due && !entries[i].due(now) { return false }
-      return key.isEmpty || text[i].range(of: key, options: .literal) != nil
+      return self.matches(i, foldedQuery: key)
     }
     switch scope {
     case .notebook: return []

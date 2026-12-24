@@ -1,47 +1,76 @@
 # 空椅默录的代码结构
 
-主程序使用 Swift 6。SwiftPM 单独编译第三方 FSRS 模块，保留其 Swift 5 语言模式。
+应用使用 Swift 6 和 SwiftUI。SwiftPM 单独编译 FSRS，保留其 Swift 5 语言模式。日常开发先按功能找到入口，再按状态归属决定改动位置。
 
-| 目录 | 职责 |
+## 从一次点击看各层分工
+
+用户在词汇列表中点击「开始学习」时，菜单和侧栏都调用同一个 `StudyButton`。它向主窗口的 `Store` 请求开始或继续。浏览范围由 `LibraryBrowser` 提供，学习规则和撤销记录由 `StudySession` 管理，写入由 `LibraryRepository` 完成。
+
+```mermaid
+flowchart TD
+    Views[资料库、阅读、学习界面和菜单] --> Store[Store 主窗口协调]
+    Views --> Settings[AppSettings 界面偏好]
+    Store --> Browser[LibraryBrowser 筛选与选中项]
+    Store --> Session[StudySession 学习会话]
+    Store --> History[StudyHistory 位置恢复]
+    Store --> Repo[LibraryRepository 词库与索引]
+    Browser -->|查询| Repo
+    Session --> Stream[StudyStream 选词]
+    Session --> Plan[StudyPlan 评分]
+    Plan --> FSRS
+    Repo --> DB[LibraryDatabase 事务]
+    Repo --> Index[LibraryIndex 和 ReadingIndex]
+```
+
+| 要扩展的功能 | 修改入口 | 需要保留的行为 |
+| --- | --- | --- |
+| 学习模式和选词 | [StudySession](../Sources/Folio/Domain/StudySession.swift)、[StudyPlan](../Sources/Folio/Domain/StudyPlan.swift) | 翻面后才能作答，提前加练不改排期，数据库写入失败时不推进 |
+| 资料库筛选 | [LibraryBrowser](../Sources/Folio/Application/LibraryBrowser.swift)、[LibraryIndex](../Sources/Folio/Domain/LibraryIndex.swift) | 筛选、选中项、开始学习和导出使用一致的范围 |
+| 阅读与划词 | [ReadingStore](../Sources/Folio/Reading/ReadingStore.swift)、[ReadingArticle](../Sources/Folio/Domain/ReadingArticle.swift)、[ReadingIndex](../Sources/Folio/Domain/ReadingIndex.swift) | 只查词不写入。明确添加才关联卡片，同一卡片可有多处原文 |
+| 内置字段与导入格式 | [EntryField](../Sources/Folio/Domain/Fields.swift)、[SheetData](../Sources/Folio/Import/SheetData.swift)、[BookImport](../Sources/Folio/Import/BookImport.swift) | 英文键和无表头列顺序保持兼容，未识别的列可按原名保留 |
+| 持久化、数据迁移 | [LibraryRepository](../Sources/Folio/Storage/LibraryRepository.swift)、[LibraryDatabase](../Sources/Folio/Storage/LibraryDatabase.swift) | 先提交事务，再改内存与索引。读取失败时禁止写入 |
+| 用户偏好与快捷键 | [AppSettings](../Sources/Folio/Application/AppSettings.swift)、[Shortcuts](../Sources/Folio/Application/Shortcuts.swift) | 复用已有偏好键。测试注入独立 UserDefaults，编辑文字时不拦截输入 |
+| 新增词典来源 | [DictionaryLookup](../Sources/Folio/Dictionary/DictionaryLookup.swift)、[ReferencePane](../Sources/Folio/Dictionary/ReferencePane.swift) | 按用户顺序取每个来源的最佳命中，切词时取消旧查询 |
+| 发音和更新 | [Speech](../Sources/Folio/Speech)、[Updates](../Sources/Folio/Updates) | 共享发音播放器。学习、导入、编辑和删除确认期间暂缓更新重启 |
+
+## 导航和会话
+
+[Store](../Sources/Folio/Application/Store.swift) 是主窗口协调器。视图通过 `openReading`、`showVocabulary`、`selectLibraryScope` 和 `resumeOrStart` 导航。当前页面由一个 `Destination` 表示。
+
+- 资料库保存当前词书、章节、搜索词、文章筛选和选中项。侧栏折叠仅改变 [SidebarDisclosure](../Sources/Folio/Library/LibrarySidebar.swift) 的展开状态。
+- 开始学习时，`StudySource` 固定范围，`StudyStream` 保留候选词条的 ID。普通章节学习会延伸到同一本书的其他章节。搜索结果和文章词表仅练习筛选出来的词。
+- 阅读器可以暂时保留一个学习会话。即使查看其他书的原文，点击「继续学习」仍会回到原会话。明确切换资料库范围或打开词汇列表时结束会话。
+- 作答后按到期时间、错词和新词选择下一张。到期提醒不切走当前词。撤销时只恢复排期与游标，保留之后编辑的笔记和收藏。
+- [StudyHistory](../Sources/Folio/Application/StudyHistory.swift) 保存范围和位置，重启时从卡片正面恢复。旧版全局列表和单词本会话只恢复浏览。原文筛选失效时不会自动扩大到整本书。
+
+## 组件使用约定
+
+[App](../Sources/Folio/Application/App.swift) 向主窗口和设置窗口注入偏好、播放器、配色和材质。[MainWindow](../Sources/Folio/Application/MainWindow.swift) 负责窗口布局，[AppCommands](../Sources/Folio/Application/AppCommands.swift) 负责菜单，[WindowDialogs](../Sources/Folio/Application/WindowDialogs.swift) 统一展示表单和删除确认。
+
+| 界面元素 | 复用组件 |
 | --- | --- |
-| [Application](../Sources/Folio/Application) | 窗口、菜单、设置和共享状态。Store 协调持久化、索引更新与界面刷新。 |
-| [Design](../Sources/Folio/Design) | 控件尺寸、工具组、按钮样式、搜索框与玻璃材质。 |
-| [Domain](../Sources/Folio/Domain) | 词条、个人星级、词书合并、搜索索引和连续学习的选词规则。 |
-| [Storage](../Sources/Folio/Storage) | SQLite 建库、旧数据迁移、事务和单条更新。 |
-| [Import](../Sources/Folio/Import) | 文件解析、字段映射、预览、内置词书和原文链接。 |
-| [Library](../Sources/Folio/Library) | 资料库分栏、单词详情和单词本。 |
-| [Reading](../Sources/Folio/Reading) | 原文快照、场景、划词与卡片关联、原生 NSTextView 阅读和查词。 |
-| [Study](../Sources/Folio/Study) | 学习过程、翻面和评分交互。只有词书与章节能开始学习，旧版全局列表中的学习会话恢复为浏览状态。 |
-| [Dictionary](../Sources/Folio/Dictionary) | 词典查询、MDict 导入、资源读取与词条显示。 |
-| [Speech](../Sources/Folio/Speech) | 美式与英式朗读、可选模型及系统语音回退。 |
-| [Updates](../Sources/Folio/Updates) | Sparkle 的交互回调、下载进度和重启时机。 |
+| 顶部工具栏 | [ControlBar](../Sources/Folio/Design/ControlStyle.swift)，靠近窗口按钮时传入 `avoidsWindowButtons: true` |
+| 操作按钮与菜单 | `IconAction`、`LabeledAction`、`ToolMenu`。同组控件由 `ToolGroup` 绘制一层材质 |
+| 搜索、阅读与词汇切换 | `SearchControl`、[ReadingTabs](../Sources/Folio/Design/ReadingTabs.swift) |
+| 表单提交和取消 | [SheetActions](../Sources/Folio/Design/ActionStyle.swift)，统一按钮顺序、大小和快捷键 |
+| 词条列表与详情 | [WordListRow、WordDetail、Headword、RatedHeadword 和 PronunciationRow](../Sources/Folio/Library/WordDetail.swift) |
+| 例句、译文和出处 | [Passage](../Sources/Folio/Library/Passage.swift)，各页面只提供对应的导航动作 |
 
-## 界面材质
+[GlassTheme](../Sources/Folio/Design/GlassAppearance.swift) 根据偏好和系统「降低透明度」生成有效材质。macOS 26 支持清透玻璃，主按钮保留着色。旧系统使用标准材质。开启「减弱动态效果」时禁用玻璃交互动画和阅读切换动画。
 
-主窗口与设置窗口共用一项本机偏好 `glassLevel`。GlassTheme 根据「降低透明度」生成有效值，通过 SwiftUI 环境传给控件。工具栏使用 `controlBar()` 和 `ToolGroup`，单个控件使用 `controlSurface()`，侧栏操作使用 `panelSurface()`。一个控件组只绘制一层玻璃，音标和发音按钮采用行内排版，例句与译文共用无底色的 Passage 引文视图。
+[ReadingSplit](../Sources/Folio/Reading/ReadingSplit.swift) 让两种模式共用侧栏与分隔线，文本按目标宽度排版。往返同一篇文章时保留筛选和词汇列表，隐藏的控件不接收点击。词汇栏宽度和阅读字号保存在本机。
 
-滑杆控制底色不透明度。GlassEffectContainer 的间距固定为 0，避免相邻控件融合。macOS 26 起，0 使用实色，普通控件在 80% 起切换到清透玻璃，白字主按钮保留着色。开启「减弱动态效果」时禁用玻璃的交互动画。旧系统回退到标准材质。
+## 数据约束
 
-## 状态与数据
-
-- 复习排期和收藏属于单张卡片。个人星级按规范化的词头保存，复习计划不读取星级。学习开始时保留候选词条的 ID，每次提交答案后再按到期时间、错词和新词顺序选下一张。到期提醒不会切走当前词。
-- 只有翻面后可以作答。新词和已到期词在 SQLite 写入成功后才推进游标。提前加练只更新本次学习顺序。撤销恢复上一次作答前的游标与记忆状态，保留后续的笔记和收藏。偏好设置记录学习范围、当前位置和退出时的界面，不保存答案内容。
-- 词书结构变化时重建索引。LibraryIndex 按词书维护 FSRS 处于 review 阶段的词条数和有序的到期时间。作答与撤销只改动对应词书的记录。各书的到期数之和与最早的下一次到期时间用于全库提醒，在下一个到期点或应用重新激活时刷新。
-- 单卡和单词本修改先写入 SQLite，再更新内存。批量替换在事务中完成。首次迁移时，表结构、数据和版本号一起提交。若读取旧文件失败，修复文件后可重试。
-- 资料库、学习页和单词本共用 ReferencePane。DictionaryLookup 按词典设置顺序返回每个来源的最佳命中。面板按需加载各段内容，独立保存每本词典的短语展开状态，目录在所在的滚动区域中跳转。
-- 原文文件夹的绝对路径保存在本机偏好设置里。导入时只读原文件。词典数据与学习库分开保存。
-- SQLite 版本 2 在一次事务里增加 articles 表，已有 entries 和 ratings 保持原样。每篇文章保存不可变的阅读文本、样式、配图和按 UTF-16 偏移定位的划词。每处划词关联同一本书里的卡片 ID，允许同一卡片关联多处。新建卡片和原文划线一起提交。删除卡片时移除相关划线，取消划线时保留原卡。
-- 从词书关联原文时，优先按例句做字面匹配，再按场景标题或原句索引中的条目编号区分重复段落。相同场景内重复的原句共享同一卡片。只有明确添加才会改动词书。阅读和查词不会更新复习排期。
+- 个人星级按规范化词头保存。复习排期和收藏属于具体卡片。导入预览和正式合并都调用 [Library](../Sources/Folio/Domain/Library.swift) 的匹配逻辑，同一条已有记录只能匹配一次。更新时保留原 ID 和排期。
+- 单卡修改只更新对应记录和索引。批量替换在事务内完成。删除词书和覆盖非空词库前保留 JSON 备份。首次迁移时，建表、导入旧数据和设置版本号一起提交。
+- SQLite 版本 2 增加文章表，保留版本 1 的词条和个人星级。文章保存不可变文本、样式、配图和 UTF-16 划词位置。新增卡片和划线一起提交，取消划线保留卡片，删除卡片清理相关划线。
+- 关联原文时先按例句字面匹配，再按场景标题或原句索引区分重复段落。原稿只读，绝对路径仅保存在本机偏好。独立词典与学习库分开存储。
 
 ## 验证
 
-运行 `./check.sh` 执行 [XCTest](../Tests/FolioTests)。修改导入规则时，用合成数据覆盖新建、重复导入和进度保留。修改窗口布局时，分别检查展开与折叠侧栏、窄窗口和恢复窗口后的标题位置。
+运行 `./check.sh` 执行 [XCTest](../Tests/FolioTests)。默认用 [Coast.csv](../Examples/Coast.csv) 在临时目录构造文章，检查关联、存储、重新打开和备份。要追加本地大词书验证，可设置 `FOLIO_READING_FIXTURE` 和 `FOLIO_READING_SOURCES`，分别指定已独立备份的 SQLite 样本和词书目录。测试在副本上运行。
 
-运行 `./Tools/benchmark.sh` 比较 JSON 全库保存与 SQLite 单行写入、即时拼接搜索文本与复用索引。脚本在临时目录中生成数据，检查五组查询的结果和顺序，报告 11 次运行的中位数。
+运行 `./Tools/benchmark.sh` 单独编译 Domain 和 Storage，检查这两层能够脱离应用界面运行。脚本对 1,500 和 10,000 张合成卡片比较 JSON 全库保存和 SQLite 单行写入、即时搜索与复用索引。每组取 11 次运行的中位数，并校验回读内容、查询结果及顺序。耗时不含首次建索引、界面渲染和语音播放。CI 校验结果正确性，不设机器相关的耗时门槛。
 
-| 本机样本（10,000 张合成卡片） | 原实现 | 当前实现 |
-| --- | ---: | ---: |
-| 保存一次评分 | 35.298 ms | 0.073 ms |
-| 连续五次查询 | 101.585 ms | 25.356 ms |
-
-这是本地存储和查询的单次基准报告，未计入首次建索引、SwiftUI 渲染和语音播放。实际耗时受设备和词书内容影响。
+更改窗口布局时，用普通和窄窗口、展开和折叠侧栏、深浅外观检查词汇列表与原文往返。更改学习流程时，覆盖跨书阅读后继续、搜索后重启、写入失败后重试和撤销。

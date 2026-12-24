@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ShortcutPreferences: View {
-  @EnvironmentObject private var store: Store
+  @EnvironmentObject private var settings: AppSettings
   @LocalState private var recording: ShortcutAction?
   @LocalState private var warning: String?
 
@@ -30,10 +30,10 @@ struct ShortcutPreferences: View {
         if recording != nil {
           Button(L("取消", "Cancel")) { finish() }
         } else {
-          Button(L("全部恢复默认", "Restore Defaults")) { store.shortcuts = Shortcuts() }
-            .disabled(!store.shortcuts.customized)
+          Button(L("全部恢复默认", "Restore Defaults")) { settings.shortcuts = Shortcuts() }
+            .disabled(!settings.shortcuts.customized)
         }
-      }.buttonStyle(ActionStyle(prominent: false, compact: true)).frame(minHeight: 40)
+      }.buttonStyle(.sheetSecondary).frame(minHeight: 40)
     }
     .padding(20)
     .background {
@@ -58,7 +58,7 @@ struct ShortcutPreferences: View {
     Section(title) {
       ForEach(actions, id: \.self) { action in
         let active = recording == action
-        let key = store.shortcuts[action]
+        let key = settings.shortcuts[action]
         let name = key?.displayName ?? L("无", "None")
         HStack(spacing: 8) {
           Text(action.title)
@@ -68,7 +68,7 @@ struct ShortcutPreferences: View {
             recording = active ? nil : action
           } label: {
             Text(active ? L("请按键…", "Press keys…") : name)
-              .font(.system(size: 13, weight: .medium))
+              .font(ControlMetrics.label)
               .foregroundStyle(
                 active ? Color.accentColor : key == nil ? Color.secondary : Color.primary
               )
@@ -88,16 +88,12 @@ struct ShortcutPreferences: View {
             .accessibilityLabel(action.title)
             .accessibilityValue(active ? L("请按键", "Press keys") : name)
             .accessibilityIdentifier("folio.shortcut." + action.rawValue)
-          Button {
-            assign(action.defaultKey, to: action)
-          } label: {
-            Image(systemName: "arrow.counterclockwise").frame(width: 22, height: 24)
-              .contentShape(Rectangle())
-          }.buttonStyle(.borderless)
-            .help(L("恢复默认", "Reset") + " " + action.defaultKey.displayName)
-            .accessibilityLabel(L("恢复默认", "Reset") + " " + action.title)
-            .disabled(key == action.defaultKey)
-            .opacity(key == action.defaultKey ? 0 : 1)
+          PreferenceReset(
+            title: L("恢复默认", "Reset") + " " + action.title,
+            help: L("恢复默认", "Reset") + " " + action.defaultKey.displayName
+          ) { assign(action.defaultKey, to: action) }
+          .disabled(key == action.defaultKey)
+          .opacity(key == action.defaultKey ? 0 : 1)
         }.padding(.vertical, 2).accessibilityElement(children: .contain)
       }
     }
@@ -110,7 +106,7 @@ struct ShortcutPreferences: View {
 
   private func assign(_ key: KeyboardShortcut?, to action: ShortcutAction) {
     do {
-      try store.shortcuts.assign(key, to: action)
+      try settings.shortcuts.assign(key, to: action)
       finish()
     } catch {
       recording = action

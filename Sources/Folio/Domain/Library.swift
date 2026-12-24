@@ -27,6 +27,7 @@ struct Library: Codable {
   var entries: [Entry] = []
   var articles: [ReadingArticle]?
   var reading: [ReadingArticle] { articles ?? [] }
+  var isEmpty: Bool { entries.isEmpty && reading.isEmpty && (notebook?.isEmpty ?? true) }
   static let folder = URL.applicationSupportDirectory.appending(
     path: Bundle.main.bundleIdentifier?.hasSuffix(".FolioQA") == true ? "FolioQA" : "Folio")
   static let file = folder.appending(path: "Library.sqlite")
@@ -53,20 +54,27 @@ struct Library: Codable {
     try lib.validateReading()
     return lib
   }
-  // Match repeated senses in source order. A new file can add multiple senses of one word.
+
+  /// Consume each existing sense once, in source order. The preview and the
+  /// write path both compute targets against the current library.
+  private func mergeTargets(for incoming: [Entry]) -> [Int?] {
+    var indices = Dictionary(grouping: entries.indices.reversed(), by: { entries[$0].key })
+    return incoming.map { indices[$0.key]?.popLast() }
+  }
+
+  func matchedCount(for incoming: [Entry]) -> Int {
+    mergeTargets(for: incoming).count { $0 != nil }
+  }
+
   mutating func merge(_ incoming: [Entry], update: Bool) {
-    var indexes = Dictionary(grouping: entries.indices.reversed(), by: { entries[$0].key })
-    for var e in incoming {
-      if let i = indexes[e.key]?.popLast() {
-        if update {
-          e.id = entries[i].id
-          e.card = entries[i].card
-          e.data = entries[i].data.merging(e.data) { _, v in v }
-          entries[i] = e
-        }
+    let targets = mergeTargets(for: incoming)
+    for (row, target) in zip(incoming, targets) {
+      if let target {
+        if update { entries[target].data.merge(row.data) { _, value in value } }
       } else {
-        e.id = UUID()
-        entries.append(e)
+        var added = row
+        added.id = UUID()
+        entries.append(added)
       }
     }
   }

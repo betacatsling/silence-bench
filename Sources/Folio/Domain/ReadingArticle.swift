@@ -39,7 +39,8 @@ struct ReadingArticle: Identifiable, Codable, Equatable {
   func excerpt(for mark: ReadingMark, entry: Entry?) -> NotebookExcerpt {
     let translated = translation(for: mark.range)
     let original = entry.flatMap { e in
-      !path.isEmpty && e["原文路径"] == path && e["example"].contains("**" + string(mark.range) + "**")
+      !path.isEmpty && e[Entry.sourcePathKey] == path
+        && e[.example].contains("**" + string(mark.range) + "**")
         ? e : nil
     }
     let label = [book, title, scene(at: mark.range.location)].filter { !$0.isEmpty }.joined(
@@ -47,8 +48,8 @@ struct ReadingArticle: Identifiable, Codable, Equatable {
     return NotebookExcerpt(
       articleID: id, range: mark.range, entryID: entry?.id, source: label,
       example: example(for: mark),
-      translation: translated.isEmpty ? (original?["translation"] ?? "") : translated,
-      meaning: original?["meaning"] ?? "", note: original?["note"] ?? "")
+      translation: translated.isEmpty ? (original?[.translation] ?? "") : translated,
+      meaning: original?[.meaning] ?? "", note: original?[.note] ?? "")
   }
 
   var cardIDs: [UUID] {
@@ -87,7 +88,8 @@ struct ReadingArticle: Identifiable, Codable, Equatable {
         "word": mark.word,
         "example": example(for: mark),
         "translation": translation(for: mark.range),
-        "group": title, "source": source, "scene": scene(at: mark.range.location), "原文路径": path,
+        "group": title, "source": source, "scene": scene(at: mark.range.location),
+        Entry.sourcePathKey: path,
       ].filter { !$0.value.isEmpty })
   }
 
@@ -103,7 +105,7 @@ struct ReadingArticle: Identifiable, Codable, Equatable {
   mutating func connect(_ entries: [Entry]) {
     let body = text as NSString
     for entry in entries {
-      let parts = entry["example"].components(separatedBy: "**")
+      let parts = entry[.example].components(separatedBy: "**")
       guard parts.count == 3, !parts[1].isEmpty else { continue }
       let quote = parts.joined()
       var hits: [NSRange] = []
@@ -117,7 +119,7 @@ struct ReadingArticle: Identifiable, Codable, Equatable {
         from = NSMaxRange(hit)
       }
       if hits.count > 1 {
-        let name = entry["scene"].components(separatedBy: "　·").first?.clean ?? ""
+        let name = entry[.scene].components(separatedBy: "　·").first?.clean ?? ""
         if !name.isEmpty { hits = hits.filter { scene(at: $0.location) == name } }
       }
       for range in hits {

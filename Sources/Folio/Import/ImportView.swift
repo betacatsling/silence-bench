@@ -1,53 +1,30 @@
 import SwiftUI
 
 struct ImportView: View {
-  @EnvironmentObject var s: Store
+  @EnvironmentObject private var store: Store
   @LocalState var data: SheetData
-  @LocalState var update = false
-  @LocalState var fill = false
-  @LocalState var message = ""
-  @LocalState var preview = [Entry]()
-  @LocalState var invalid = ""
-  @LocalState var duplicate = 0
-  func rebuild() {
+  @LocalState private var update = false
+  @LocalState private var fill = false
+  @LocalState private var message = ""
+  @LocalState private var preview: BookImport?
+
+  private func rebuild() {
     do {
-      preview = try data.build()
-      let old = Set(s.library.entries.map(\.key))
-      duplicate = preview.filter { old.contains($0.key) }.count
-      invalid =
-        preview.isEmpty && data.backup?.notebook?.isEmpty != false
-          && data.backup?.reading.isEmpty != false
-        ? L("没有找到单词。", "No words found.") : ""
+      preview = try BookImport(data, in: store.library)
+      message = ""
     } catch {
-      invalid = error.localizedDescription
-      preview = []
+      message = error.localizedDescription
+      preview = nil
     }
   }
-  func save() {
+
+  private func save() {
+    guard let preview else { return }
     do {
-      var lib = s.library
-      if let backup = data.backup {
-        if !lib.entries.isEmpty || lib.notebook?.isEmpty == false || !lib.reading.isEmpty {
-          try lib.save(to: s.folder.appending(path: "BeforeRestore-\(UUID()).json"))
-        }
-        lib = backup
-      } else {
-        lib.merge(fill ? preview.map(Lexicon.fill) : preview, update: update)
-      }
-      try s.commit(lib)
-      if let folder = data.sourceFolder {
-        SourceLinks.remember(folder, for: data.name.clean)
-      }
-      s.panel = nil
-      if data.backup == nil {
-        s.openBook(data.name.clean)
-      } else if let b = s.books.first {
-        s.openBook(b)
-      } else {
-        s.browse()
-      }
+      try store.importBook(preview, update: update, fill: fill)
     } catch { message = error.localizedDescription }
   }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
@@ -86,10 +63,12 @@ struct ImportView: View {
               GridRow {
                 Text(data.headers[i]).frame(width: 105, alignment: .leading).lineLimit(1)
                 Picker("", selection: $data.mapping[i]) {
-                  Text(L("保留原列", "Keep column")).tag("+")
-                  Text(L("忽略", "Ignore")).tag("")
+                  Text(L("保留原列", "Keep column")).tag(SheetData.Column.original)
+                  Text(L("忽略", "Ignore")).tag(SheetData.Column.ignore)
                   Divider()
-                  ForEach(fields.indices, id: \.self) { j in Text(fieldTitle(j)).tag(fields[j]) }
+                  ForEach(EntryField.allCases) { field in
+                    Text(field.title).tag(SheetData.Column.field(field))
+                  }
                 }.labelsHidden().frame(width: 122)
                 let row = data.rows.first ?? []
                 Text(i < row.count ? row[i] : "—").lineLimit(1).frame(
@@ -104,11 +83,11 @@ struct ImportView: View {
         )
         Toggle(
           L("更新同词书、同分组、同场景的已有单词，保留进度", "Update matching entries and keep progress"), isOn: $update)
-        if invalid.isEmpty {
+        if let preview {
           Text(
             L(
-              "有效 \(preview.count) 条 · 与现有词条匹配 \(duplicate) 条 · 空词跳过 \(data.rows.count-preview.count) 行",
-              "\(preview.count) valid · \(duplicate) matched · \(data.rows.count-preview.count) skipped"
+              "有效 \(preview.valid) 条 · 与现有词条匹配 \(preview.matched) 条 · 空词跳过 \(preview.skipped) 行",
+              "\(preview.valid) valid · \(preview.matched) matched · \(preview.skipped) skipped"
             )
           ).foregroundStyle(.secondary)
         }
@@ -119,16 +98,11 @@ struct ImportView: View {
             "Replace all articles, books, notebook and progress with \(data.rows.count) entries and \(data.backup?.reading.count ?? 0) articles? Your current library will be backed up."
           ))
       }
-      if !invalid.isEmpty || !message.isEmpty { Text(invalid + message).foregroundStyle(.red) }
-      HStack {
-        Spacer()
-        Button(L("取消", "Cancel")) { s.panel = nil }.keyboardShortcut(.cancelAction)
-          .buttonStyle(ActionStyle(prominent: false, compact: true))
-        Button(
-          data.backup == nil ? L("导入", "Import") : L("恢复并替换", "Restore and replace"), action: save
-        ).keyboardShortcut(.defaultAction).buttonStyle(ActionStyle(compact: true))
-          .disabled(!invalid.isEmpty)
-      }
+      if !message.isEmpty { Text(message).foregroundStyle(.red) }
+      SheetActions(
+        confirmTitle: data.backup == nil ? L("导入", "Import") : L("恢复并替换", "Restore and replace"),
+        disabled: preview == nil, cancel: { store.panel = nil }, confirm: save
+      ).frame(maxWidth: .infinity, alignment: .trailing)
     }.padding(22).frame(width: 610, height: data.backup == nil ? 550 : 200)
       .onAppear { rebuild() }.onChange(of: data.mapping) { rebuild() }.onChange(of: data.name) {
         rebuild()

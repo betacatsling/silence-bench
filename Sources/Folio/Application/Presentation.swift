@@ -35,17 +35,36 @@ enum Panel: Identifiable {
     }
   }
 }
-let accent = Color(
-  nsColor: NSColor(name: nil) { appearance in
-    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-      ? NSColor(srgbRed: 0.30, green: 0.83, blue: 0.79, alpha: 1)
-      : NSColor(srgbRed: 0.02, green: 0.42, blue: 0.43, alpha: 1)
-  })
-func fieldTitle(_ i: Int) -> String {
-  L(
-    labels[i],
-    [
-      "Word", "Meaning", "Example", "Translation", "Scene", "Note", "Chapter", "Phonetics",
-      "Part of speech", "English definition", "Source", "Tags", "Bookmark",
-    ][i])
+
+extension EntryField {
+  var title: String { L(labels.chinese, labels.english) }
+}
+
+extension Store {
+  var selectedWord: String? {
+    if reading != nil { return nil }
+    if scope == .notebook {
+      return notebookSelection.flatMap { library.notebook?[$0]?.word }
+    }
+    return current?.word
+  }
+
+  var studyTitle: String {
+    let title = scope.book ?? scope.title
+    if !query.clean.isEmpty { return title + L(" · 搜索结果", " · Search results") }
+    if let id = vocabularyArticle, let article = article(id) { return article.title }
+    if case .group(_, let group) = scope { return group }
+    return title
+  }
+
+  func openBookCounts(_ expandedBook: String?) -> BookCounts? {
+    guard let expandedBook, scope == .book(expandedBook), !studying, reading == nil,
+      vocabularyArticle == nil, query.isEmpty, count(.book(expandedBook)) > 0
+    else { return nil }
+    return bookCounts(expandedBook)
+  }
+
+  func speak(_ text: String, accent: String? = nil) {
+    voicePlayer.play(text, code: accent ?? settings.accentCode, speed: settings.speed)
+  }
 }

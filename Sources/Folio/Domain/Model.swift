@@ -6,18 +6,24 @@ extension String {
   var normal: String { clean.lowercased().replacingOccurrences(of: "’", with: "'") }
 }
 struct Entry: Codable, Identifiable, Equatable {
+  // A Markdown extension column, kept outside the ordered CSV schema.
+  static let sourcePathKey = "原文路径"
   var id = UUID()
   var book: String
   var data: [String: String]
   var card: Card?
+  subscript(_ field: EntryField) -> String {
+    get { self[field.rawValue] }
+    set { self[field.rawValue] = newValue }
+  }
   subscript(_ key: String) -> String {
     get { data[key] ?? "" }
     set { data[key] = newValue.isEmpty ? nil : newValue }
   }
-  var word: String { self["word"] }
-  var starred: Bool { ["1", "true", "★", "是", "yes", "⭐"].contains(self["star"].normal) }
-  var key: [String] { [book, self["group"], word.normal, self["scene"]] }
-  var extra: [String] { data.keys.filter { !fields.contains($0) }.sorted() }
+  var word: String { self[.word] }
+  var starred: Bool { ["1", "true", "★", "是", "yes", "⭐"].contains(self[.star].normal) }
+  var key: [String] { [book, self[.group], word.normal, self[.scene]] }
+  var extra: [String] { data.keys.filter { EntryField(rawValue: $0) == nil }.sorted() }
   var searchable: String { data.values.joined(separator: " ") }
   func due(_ date: Date) -> Bool { card.map { $0.due <= date } ?? false }
 }
@@ -59,7 +65,7 @@ struct NotebookExcerpt: Codable, Identifiable, Equatable {
   static func from(_ e: Entry) -> NotebookExcerpt {
     NotebookExcerpt(
       entryID: e.id,
-      source: [e.book, e["source"], e["scene"]].filter { !$0.isEmpty }.joined(separator: " · "),
-      example: e["example"], translation: e["translation"], meaning: e["meaning"], note: e["note"])
+      source: [e.book, e[.source], e[.scene]].filter { !$0.isEmpty }.joined(separator: " · "),
+      example: e[.example], translation: e[.translation], meaning: e[.meaning], note: e[.note])
   }
 }

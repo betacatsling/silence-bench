@@ -1,5 +1,12 @@
 import SwiftUI
 
+let accent = Color(
+  nsColor: NSColor(name: nil) { appearance in
+    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+      ? NSColor(srgbRed: 0.30, green: 0.83, blue: 0.79, alpha: 1)
+      : NSColor(srgbRed: 0.02, green: 0.42, blue: 0.43, alpha: 1)
+  })
+
 /// The slider changes the backing fill. SwiftUI owns the optics of each material.
 struct GlassAppearance: Equatable, Sendable {
   static let defaultLevel = 0.6

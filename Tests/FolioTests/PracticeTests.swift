@@ -15,7 +15,7 @@ final class PracticeTests: XCTestCase {
   @MainActor
   func testNotebookAlwaysKeepsStartDisabledButAllowsWordActions() throws {
     let store = Store(folder: folder)
-    store.scope = .notebook
+    store.selectLibraryScope(.notebook)
     XCTAssertFalse(store.canStart)
     store.start()
     XCTAssertFalse(store.studying)
@@ -48,7 +48,7 @@ final class PracticeTests: XCTestCase {
     store.mark("RIVER", 4)
     store.mark("shore", 4)
     store.mark("riverbed", 5)
-    store.scope = .notebook
+    store.selectLibraryScope(.notebook)
     store.notebookFilter = 4
     store.query = "river"
     store.start()

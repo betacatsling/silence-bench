@@ -36,14 +36,10 @@ struct GlassPreferences: View {
           Text(L("清透", "Clear"))
           Text(level.formatted(.percent.precision(.fractionLength(0))))
             .monospacedDigit().frame(width: 46, alignment: .trailing)
-          Button {
+          PreferenceReset(title: L("恢复默认强度", "Reset intensity")) {
             level = GlassAppearance.defaultLevel
-          } label: {
-            Image(systemName: "arrow.counterclockwise").frame(width: 22, height: 22)
           }
-          .buttonStyle(.plain).disabled(level == GlassAppearance.defaultLevel)
-          .help(L("恢复默认强度", "Reset intensity"))
-          .accessibilityLabel(L("恢复默认强度", "Reset intensity"))
+          .disabled(level == GlassAppearance.defaultLevel)
           .accessibilityIdentifier("folio.glass.reset")
         }
         .disabled(reduceTransparency)

@@ -11,8 +11,8 @@ struct NoteSection: View {
 
   init(entry: Entry) {
     self.entry = entry
-    _draft = LocalState(initialValue: entry["note"])
-    _saved = LocalState(initialValue: entry["note"])
+    _draft = LocalState(initialValue: entry[.note])
+    _saved = LocalState(initialValue: entry[.note])
   }
 
   private func save() {
@@ -84,7 +84,7 @@ struct NoteSection: View {
       .font(.system(size: 15)).lineSpacing(5)
       if !error.isEmpty { Text(error).font(.callout).foregroundStyle(.red) }
     }
-    .onChange(of: entry["note"]) { _, value in
+    .onChange(of: entry[.note]) { _, value in
       guard !editing, draft == saved else { return }
       draft = value
       saved = value

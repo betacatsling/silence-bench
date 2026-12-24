@@ -105,8 +105,8 @@ final class UpdateController: NSObject, ObservableObject {
 
 extension Store {
   var canRestart: Bool {
-    !indexing && !importingBook && !studying && panel == nil && removing == nil
-      && removingBook == nil && error == nil && NSApp?.modalWindow == nil
+    !indexing && !importingBook && !studying && panel == nil && pendingRemoval == nil
+      && error == nil && NSApp?.modalWindow == nil
       && NSApp?.windows.contains { $0.attachedSheet != nil } != true
   }
 }

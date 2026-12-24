@@ -117,38 +117,37 @@ struct SpokenExample: View {
 }
 
 struct Pronunciation: View {
-  @EnvironmentObject var s: Store
+  @EnvironmentObject private var settings: AppSettings
+  @EnvironmentObject private var voice: VoicePlayer
   let text: String
   var sentence = false
+
   var body: some View {
     HStack(spacing: 10) {
-      ForEach(sentence ? [s.accentCode] : ["US", "GB"], id: \.self) { code in
-        VoiceButton(voice: s.voicePlayer, text: text, code: code, sentence: sentence)
+      ForEach(sentence ? [settings.accentCode] : ["US", "GB"], id: \.self) { code in
+        voiceButton(code)
       }
     }.fixedSize()
       .contextMenu {
-        Button(L("美式发音", "American English")) { s.speak(text, accent: "US") }
-        Button(L("英式发音", "British English")) { s.speak(text, accent: "GB") }
+        Button(L("美式发音", "American English")) { play("US") }
+        Button(L("英式发音", "British English")) { play("GB") }
       }
   }
-}
 
-struct VoiceButton: View {
-  @EnvironmentObject var s: Store
-  @ObservedObject var voice: VoicePlayer
-  let text: String
-  let code: String
-  let sentence: Bool
-  var body: some View {
+  private func play(_ code: String) {
+    voice.play(text, code: code, speed: settings.speed)
+  }
+
+  private func voiceButton(_ code: String) -> some View {
     let dialect = code == "US" ? L("美式发音", "American English") : L("英式发音", "British English")
     let label = sentence ? ShortcutAction.readExample.title : dialect
     let help = sentence ? label + L(" · 右键切换口音", " · Right-click for accents") : label
-    Button {
-      s.speak(text, accent: code)
+    return Button {
+      play(code)
     } label: {
       HStack(spacing: 4) {
         if !sentence {
-          Text(code == "US" ? L("美", "US") : L("英", "UK")).font(.system(size: 13, weight: .medium))
+          Text(code == "US" ? L("美", "US") : L("英", "UK")).font(ControlMetrics.label)
         }
         Image(systemName: voice.preparing == code + "|" + text ? "waveform" : "speaker.wave.2.fill")
           .font(.system(size: sentence ? 15 : 13, weight: .medium)).frame(width: sentence ? 26 : 17)

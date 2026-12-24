@@ -3,7 +3,7 @@ import SwiftUI
 /// The binding writes just this occurrence. Re-resolve by location for every
 /// edit so a second field or a simultaneous rating change cannot be overwritten.
 struct NotebookFields: View {
-  @EnvironmentObject private var s: Store
+  @EnvironmentObject private var store: Store
   let word: String
   let source: NotebookExcerpt
   var link = false
@@ -12,12 +12,12 @@ struct NotebookFields: View {
   private func input(_ key: WritableKeyPath<NotebookExcerpt, String>) -> Binding<String> {
     Binding(
       get: {
-        let current = s.library.notebook?[word.normal]?.saved(source) ?? source
+        let current = store.library.notebook?[word.normal]?.saved(source) ?? source
         return current[keyPath: key]
       },
       set: {
-        do { try s.setExcerpt(word, source: source, key: key, text: $0) } catch {
-          s.error = error.localizedDescription
+        do { try store.setExcerpt(word, source: source, key: key, text: $0) } catch {
+          store.error = error.localizedDescription
         }
       })
   }
@@ -41,9 +41,9 @@ struct NotebookFields: View {
           source: source.source, example: source.example,
           translation: source.translation, compact: true
         ) {
-          if link, let id = source.articleID, s.article(id) != nil {
+          if link, let id = source.articleID, store.article(id) != nil {
             Button {
-              s.readExcerpt(source)
+              store.readExcerpt(source)
             } label: {
               Label(L("原文", "Read"), systemImage: "text.viewfinder")
             }.help(L("回到原句", "Show in text"))

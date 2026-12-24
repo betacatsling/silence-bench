@@ -141,7 +141,7 @@ final class ReadingTests: XCTestCase {
     let s = Store(folder: folder)
     let other = Entry(book: "A", data: ["word": "other"])
     try s.commit(Library(entries: rows + [other], articles: [a]))
-    s.scope = .book("A")
+    s.selectLibraryScope(.book("A"))
     s.showReader("A")
     XCTAssertEqual(s.reading?.articleID, a.id)
     s.addToNotebook("along the bank")
@@ -156,6 +156,13 @@ final class ReadingTests: XCTestCase {
     XCTAssertEqual(s.current, rows[1])
     s.showReader("A")
     XCTAssertEqual(s.reading?.markID, a.marks.first { $0.entryID == rows[1].id }?.id)
+    for index in [0, 1, 1, 0] {
+      XCTAssertEqual(s.visible, rows)
+      s.showVocabulary(a, selected: rows[index].id)
+      XCTAssertEqual(s.current?.id, rows[index].id)
+      s.showReader("A")
+      XCTAssertEqual(s.reading?.markID, a.marks.first { $0.entryID == rows[index].id }?.id)
+    }
     s.selectLibraryScope(.notebook)
     XCTAssertNil(s.reading)
     XCTAssertEqual(s.marked.first?.word, "along the bank")
@@ -193,7 +200,7 @@ final class ReadingTests: XCTestCase {
     XCTAssertEqual(copy.library.entries, rows)
     let backup = try JSONEncoder().encode(copy.library)
     XCTAssertEqual(try Library.decode(backup).notebook, copy.library.notebook)
-    copy.scope = .notebook
+    copy.selectLibraryScope(.notebook)
     XCTAssertFalse(copy.canStart)
     try copy.setExcerpt("walk", source: other, key: \.note, text: "edited")
     XCTAssertEqual(copy.library.notebook?["walk"]?.saved(other)?.note, "edited")
@@ -207,7 +214,7 @@ final class ReadingTests: XCTestCase {
     let store = Store(folder: folder)
     let excerpt = NotebookExcerpt(note: "original")
     store.addToNotebook("walk", excerpt: excerpt)
-    store.scope = .notebook
+    store.selectLibraryScope(.notebook)
     XCTAssertFalse(store.canStart)
     var db: OpaquePointer?
     XCTAssertEqual(sqlite3_open(folder.appending(path: "Library.sqlite").path, &db), SQLITE_OK)
@@ -236,22 +243,38 @@ final class ReadingTests: XCTestCase {
     XCTAssertEqual(restored.notebook?["hello"]?.excerpts?.first?.note, "Greeting")
     XCTAssertTrue(restored.entries.isEmpty)
     s.mark("hello", 0)
-    let saved = try XCTUnwrap(s.removingNotebookWord)
+    let removal = try XCTUnwrap(s.pendingRemoval)
+    guard case .notebook(let saved) = removal else { return XCTFail("Expected notebook removal") }
+    XCTAssertEqual(saved.word, "hello")
+    XCTAssertFalse(s.canRestart)
     XCTAssertEqual(s.library.personalStars("hello"), 3)
-    s.removeNotebookWord(saved)
+    s.confirm(removal)
     XCTAssertNil(try LibraryDatabase(folder: folder).load().notebook?["hello"])
   }
 
   func testLocalCollectionWhenSupplied() throws {
     let env = ProcessInfo.processInfo.environment
-    guard let fixture = env["FOLIO_READING_FIXTURE"], let source = env["FOLIO_READING_SOURCES"]
-    else { throw XCTSkip("Optional local collection") }
-    try FileManager.default.copyItem(
-      at: URL(fileURLWithPath: fixture), to: folder.appending(path: "Library.sqlite"))
+    let sources: URL
+    switch (env["FOLIO_READING_FIXTURE"], env["FOLIO_READING_SOURCES"]) {
+    case (let fixture?, let source?):
+      try FileManager.default.copyItem(
+        at: URL(fileURLWithPath: fixture), to: folder.appending(path: "Library.sqlite"))
+      sources = URL(fileURLWithPath: source, isDirectory: true)
+    case (nil, nil):
+      // Exercise the full link/save/reload path on CI without private reading material.
+      sources = folder.appending(path: "Vocabulary", directoryHint: .isDirectory)
+      var entries = try SheetData.parse(URL(fileURLWithPath: "Examples/Coast.csv")).build()
+      for index in entries.indices { entries[index]["原文路径"] = "../Coast.md" }
+      let body = entries.map { $0[.example].replacingOccurrences(of: "**", with: "") }
+      try (["# Coast"] + body).joined(separator: "\n\n")
+        .write(to: folder.appending(path: "Coast.md"), atomically: true, encoding: .utf8)
+      try LibraryDatabase(folder: folder).replace(with: Library(entries: entries))
+    default:
+      return XCTFail("Supply FOLIO_READING_FIXTURE and FOLIO_READING_SOURCES together")
+    }
     let db = try LibraryDatabase(folder: folder)
     let before = try db.load()
     let book = try XCTUnwrap(before.entries.first?.book)
-    let sources = URL(fileURLWithPath: source, isDirectory: true)
     let articles = try ReadingImport.linked(
       book: book, entries: before.entries, folder: sources, excluding: [])
     try db.addArticles(articles)

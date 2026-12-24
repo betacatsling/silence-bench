@@ -83,13 +83,3 @@ struct StudyStream {
     return due?.index ?? fresh ?? practice?.index
   }
 }
-
-/// The foreground card is independent of the selected row in the library.
-struct StudyLocation: Codable {
-  let scope: Scope
-  let query: String
-  let filter: Int
-  let id: UUID
-  let notebookWord: String?
-  let active: Bool
-}

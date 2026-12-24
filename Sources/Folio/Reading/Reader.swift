@@ -1,15 +1,16 @@
 import SwiftUI
 
 struct Reader<Words: View, Detail: View>: View {
-  @EnvironmentObject var s: Store
+  @EnvironmentObject private var store: Store
+  @EnvironmentObject private var settings: AppSettings
   let article: ReadingArticle?
   // Retain the last location only while browsing that article's vocabulary.
   // Resolve its ID in the current library so edits and removals stay visible.
   @LocalState private var previous: ReadingPoint?
   private var displayed: ReadingArticle? {
     if let article { return article }
-    guard let id = s.vocabularyArticle, previous?.articleID == id else { return nil }
-    return s.article(id)
+    guard let id = store.vocabularyArticle, previous?.articleID == id else { return nil }
+    return store.article(id)
   }
   @Binding var sidebarHidden: Bool
   @ViewBuilder let words: Words
@@ -26,16 +27,16 @@ struct Reader<Words: View, Detail: View>: View {
   private var selected: ReadingMark? {
     guard let article = displayed else { return nil }
     if let picked, pickedArticle == article.id { return picked }
-    let active = s.reading ?? previous
+    let active = store.reading ?? previous
     return article.marks.first { $0.id == active?.markID } ?? article.marks.first
   }
 
   var body: some View {
     let mark = selected
     ReadingSplit(reading: article != nil, inspecting: inspector && mark != nil) {
-      if !s.studying { words }
+      if !store.studying { words }
     } detail: {
-      if !s.studying { detail }
+      if !store.studying { detail }
     } text: {
       if let displayed {
         VStack(spacing: 0) {
@@ -52,7 +53,7 @@ struct Reader<Words: View, Detail: View>: View {
       }
     }
     .ignoresSafeArea(.container, edges: .top)
-    .onChange(of: s.reading, initial: true) { _, point in
+    .onChange(of: store.reading, initial: true) { _, point in
       if let point { previous = point }
     }
     .onChange(of: article?.id, initial: true) { _, _ in focusArticle() }
@@ -67,11 +68,10 @@ struct Reader<Words: View, Detail: View>: View {
       query = ""
       return
     }
-    UserDefaults.standard.set(article.id.uuidString, forKey: "reading.\(article.book)")
-    if let id = s.reading?.markID, let mark = article.marks.first(where: { $0.id == id }) {
+    if let id = store.reading?.markID, let mark = article.marks.first(where: { $0.id == id }) {
       jump = ReadingJump(range: mark.range)
       inspector = true
-    } else if let range = s.reading?.selection {
+    } else if let range = store.reading?.selection {
       select(range)
       jump = ReadingJump(range: range)
     }
@@ -86,7 +86,7 @@ struct Reader<Words: View, Detail: View>: View {
         matches.firstIndex { $0.id == selected?.id }.map { matches[($0 + 1) % matches.count] }
         ?? first
       picked = nil
-      s.reading = ReadingPoint(articleID: article.id, markID: hit.id)
+      store.openReading(ReadingPoint(articleID: article.id, markID: hit.id))
     } else {
       pickedArticle = article.id
       picked = ReadingMark(range: range, word: article.string(range))
@@ -94,9 +94,9 @@ struct Reader<Words: View, Detail: View>: View {
   }
 
   private func controls(_ article: ReadingArticle) -> some View {
-    HStack(spacing: 5) {
+    ControlBar(avoidsWindowButtons: sidebarHidden) {
       if sidebarHidden {
-        SidebarToggle(hidden: $sidebarHidden).padding(.leading, 76)
+        SidebarToggle(hidden: $sidebarHidden)
       }
       IconAction(symbol: "books.vertical", title: L("文章目录", "Articles")) {
         directoryOpen = true
@@ -104,17 +104,14 @@ struct Reader<Words: View, Detail: View>: View {
         .popover(isPresented: $directoryOpen, arrowEdge: .bottom) {
           directory(article).frame(width: 290, height: 420)
         }
-        .background(
-          Button("") { directoryOpen = true }.keyboardShortcut(
-            s.reading == nil ? nil : s.shortcuts[.search]
-          ).opacity(0))
+        .keyboardShortcut(store.reading == nil ? nil : settings.shortcuts[.search])
       Spacer(minLength: 0)
       ReadingTabs(reading: true) {
-        s.showVocabulary(article, selected: selected?.entryID)
+        store.showVocabulary(article, selected: selected?.entryID)
       }
       Spacer(minLength: 0)
       ToolGroup {
-        Menu {
+        ToolMenu(symbol: "textformat.size", title: L("字号与场景", "Text size and sections")) {
           Button(L("放大字号", "Larger text")) { size = min(30, size + 1) }.disabled(size >= 30)
           Button(L("缩小字号", "Smaller text")) { size = max(15, size - 1) }.disabled(size <= 15)
           Button(L("默认字号", "Default size")) { size = 20 }
@@ -129,20 +126,18 @@ struct Reader<Words: View, Detail: View>: View {
               }
             }
           }
-        } label: {
-          Image(systemName: "textformat.size").controlIcon()
-        }.controlMenu(L("字号与场景", "Text size and sections"))
+        }
         IconAction(symbol: "sidebar.right", title: L("显示或隐藏释义", "Toggle definitions")) {
           inspector.toggle()
         }
         .foregroundStyle(inspector && selected != nil ? accent : Color.primary)
         .disabled(selected == nil)
       }
-    }.controlBar()
+    }
   }
 
   private func directory(_ article: ReadingArticle) -> some View {
-    let all = s.library.reading.filter { $0.book == article.book }
+    let all = store.articles(in: article.book)
     let results =
       query.clean.isEmpty
       ? all
@@ -159,18 +154,18 @@ struct Reader<Words: View, Detail: View>: View {
       ScrollViewReader { proxy in
         ScrollView {
           LazyVStack(spacing: 2) {
-            ForEach(results) { a in
+            ForEach(results) { result in
               Button {
                 directoryOpen = false
-                if a.id != article.id { s.chooseReadingArticle(a) }
+                if result.id != article.id { store.chooseReadingArticle(result) }
               } label: {
-                ArticleRow(article: a).padding(.horizontal, 9)
+                ArticleRow(article: result).padding(.horizontal, 9)
                   .background(
-                    a.id == article.id ? accent.opacity(0.10) : Color.clear,
+                    result.id == article.id ? accent.opacity(0.10) : Color.clear,
                     in: .rect(cornerRadius: 8)
                   )
                   .contentShape(Rectangle())
-              }.buttonStyle(.plain).id(a.id)
+              }.buttonStyle(.plain).id(result.id)
             }
           }.padding(.horizontal, 8)
         }.onAppear { proxy.scrollTo(article.id) }
@@ -179,49 +174,28 @@ struct Reader<Words: View, Detail: View>: View {
       HStack {
         Button {
           directoryOpen = false
-          s.chooseArticles(article.book)
+          store.chooseArticles(article.book)
         } label: {
           Label(L("导入文章…", "Import articles…"), systemImage: "square.and.arrow.down")
         }
         Spacer()
-        if s.importingBook {
+        if store.importingBook {
           ProgressView().controlSize(.small)
-        } else if s.library.entries.contains(where: {
-          $0.book == article.book && !$0["原文路径"].isEmpty
+        } else if store.library.entries.contains(where: {
+          $0.book == article.book && !$0[Entry.sourcePathKey].isEmpty
         }) {
           Button {
             directoryOpen = false
-            s.linkSources(article.book)
+            store.linkSources(article.book)
           } label: {
             Image(systemName: "link.badge.plus").frame(width: 26, height: 24)
           }.help(L("载入尚未导入的原文", "Import missing sources"))
         }
-      }.buttonStyle(ToolActionStyle()).disabled(s.importingBook)
-        .padding(.horizontal, 12).frame(height: 34).controlSurface(interactive: false).padding(10)
+      }.buttonStyle(ToolActionStyle()).disabled(store.importingBook)
+        .padding(.horizontal, 12).frame(height: ControlMetrics.height).controlSurface(
+          interactive: false
+        ).padding(10)
     }.onDisappear { query = "" }
-  }
-}
-
-struct ReadingTabs: View {
-  let reading: Bool
-  let switchMode: () -> Void
-
-  private func tab(_ title: String, active: Bool) -> some View {
-    Button {
-      if !active { switchMode() }
-    } label: {
-      Text(title).font(.system(size: 13, weight: active ? .semibold : .medium))
-        .foregroundStyle(active ? accent : .secondary)
-        .padding(.horizontal, 10).frame(height: ControlMetrics.height - 6)
-        .background(active ? accent.opacity(0.11) : Color.clear, in: Capsule())
-        .contentShape(Capsule())
-    }.buttonStyle(ToolActionStyle()).accessibilityAddTraits(active ? .isSelected : [])
-  }
-  var body: some View {
-    HStack(spacing: 0) {
-      tab(L("阅读", "Read"), active: reading)
-      tab(L("词汇", "Words"), active: !reading)
-    }.padding(3).controlSurface(interactive: false).fixedSize()
   }
 }
 

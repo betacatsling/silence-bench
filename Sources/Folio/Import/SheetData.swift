@@ -1,9 +1,27 @@
 import Foundation
 
 struct SheetData {
+  enum Column: Hashable {
+    case original
+    case ignore
+    case field(EntryField)
+
+    init(header: String) {
+      self = EntryField.matching(header).map(Self.field) ?? .original
+    }
+
+    func key(header: String) -> String? {
+      switch self {
+      case .original: header
+      case .ignore: nil
+      case .field(let field): field.rawValue
+      }
+    }
+  }
+
   var headers: [String]
   var rows: [[String]]
-  var mapping: [String]
+  var mapping: [Column]
   var name: String
   var firstIsHeader = true
   var raw: [[String]]?
@@ -11,16 +29,11 @@ struct SheetData {
   var sourceFolder: URL?
   init(_ dictionaries: [[String: String]], name: String) {
     let keys = Set(dictionaries.flatMap { $0.keys })
-    let h = fields.filter(keys.contains) + keys.subtracting(fields).sorted()
+    let h = EntryField.keys.filter(keys.contains) + keys.subtracting(EntryField.keys).sorted()
     headers = h
     rows = dictionaries.map { d in h.map { d[$0] ?? "" } }
-    mapping = h.map(Self.guess)
+    mapping = h.map(Column.init)
     self.name = name
-  }
-  static func guess(_ h: String) -> String {
-    let k = h.normal
-    if let i = labels.firstIndex(of: k) { return fields[i] }
-    return aliases[k] ?? (fields.contains(k) ? k : "+")
   }
   mutating func configure(_ header: Bool) {
     guard let raw, let first = raw.first else { return }
@@ -29,24 +42,37 @@ struct SheetData {
     headers = (0..<width).map { i in
       header && i < first.count && !first[i].clean.isEmpty ? first[i].clean : "列 \(i+1)"
     }
-    mapping =
-      header
-      ? headers.map(Self.guess) : headers.indices.map { $0 < fields.count ? fields[$0] : "+" }
-    if !mapping.contains("word"), !mapping.isEmpty { mapping[0] = "word" }
+    if header {
+      mapping = headers.map(Column.init)
+      // CSV exports put custom keys after the standard header. Keep even
+      // aliases such as "notes" intact when importing our own export.
+      if headers.starts(with: EntryField.keys) {
+        for index in headers.indices.dropFirst(EntryField.keys.count) { mapping[index] = .original }
+      }
+    } else {
+      let fields = EntryField.allCases
+      mapping = headers.indices.map { fields.indices.contains($0) ? .field(fields[$0]) : .original }
+    }
+    if !mapping.contains(.field(.word)), !mapping.isEmpty { mapping[0] = .field(.word) }
     rows = Array(raw.dropFirst(header ? 1 : 0))
   }
-  var keys: [String] { mapping.indices.map { mapping[$0] == "+" ? headers[$0] : mapping[$0] } }
   func build() throws -> [Entry] {
     if let backup { return backup.entries }
-    let k = keys
-    let used = k.filter { !$0.isEmpty }
-    guard used.contains("word"), Set(used).count == used.count, !name.clean.isEmpty else {
+    let keys = zip(mapping, headers).map { $0.key(header: $1) }
+    let used = keys.compactMap { $0 }.filter { !$0.isEmpty }
+    guard used.contains(EntryField.word.rawValue), Set(used).count == used.count,
+      !name.clean.isEmpty
+    else {
       throw Problem("请填写词库名称，指定单词列，并检查重复映射。")
     }
     return rows.compactMap { row in
       var d = [String: String]()
-      for (key, v) in zip(k, row) where !key.isEmpty && !v.clean.isEmpty { d[key] = v.clean }
-      guard d["word"] != nil else { return nil }
+      for (key, value) in zip(keys, row) {
+        guard let key, !key.isEmpty else { continue }
+        let text = value.clean
+        if !text.isEmpty { d[key] = text }
+      }
+      guard d[.word] != nil else { return nil }
       return Entry(book: name.clean, data: d)
     }
   }
@@ -105,7 +131,7 @@ struct SheetData {
         return v is NSNull ? "" : String(describing: v)
       }
       let records = list.compactMap { v -> [String: String]? in
-        if let s = v as? String { return ["word": s] }
+        if let s = v as? String { return [EntryField.word.rawValue: s] }
         return (v as? [String: Any])?.mapValues(stringify)
       }
       return SheetData(records, name: dict?["name"] as? String ?? title)
@@ -116,7 +142,7 @@ struct SheetData {
       first.contains("\t") ? "\t" : (first.contains(";") && !first.contains(",") ? ";" : ",")
     var s = SheetData([], name: title)
     s.raw = try csv(str, sep)
-    s.configure(s.raw?.first?.contains { guess($0) == "word" } == true)
+    s.configure(s.raw?.first?.contains { EntryField.matching($0) == .word } == true)
     return s
   }
 
@@ -154,7 +180,7 @@ struct SheetData {
     return rows
   }
   static func export(_ entries: [Entry]) -> String {
-    let h = fields + Set(entries.flatMap(\.extra)).sorted()
+    let h = EntryField.keys + Set(entries.flatMap(\.extra)).sorted()
     func line(_ row: [String]) -> String {
       row.map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }.joined(
         separator: ",")

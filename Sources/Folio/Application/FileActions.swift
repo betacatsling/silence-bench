@@ -24,13 +24,7 @@ extension Store {
         let (name, count) = try await Task.detached(priority: .userInitiated) {
           try Reference.importDictionary(url)
         }.value
-        if dictionaries.count == 2
-          && UserDefaults.standard.stringArray(forKey: DictionaryOrder.key) == nil
-        {
-          dictionaries.insert(name, at: 0)
-        } else {
-          dictionaries.append(name)
-        }
+        settings.addDictionary(name)
         error =
           L("已导入「", "Imported “") + name + L("」共 ", "” with ") + String(count)
           + L(" 条释义。可在设置中调整词典顺序。", " definitions. Change the order in Settings.")
@@ -58,10 +52,7 @@ extension Store {
       do {
         let sheet = try await Task.detached(priority: .userInitiated) { try SheetData.parse(url) }
           .value
-        guard
-          !sheet.rows.isEmpty || sheet.backup?.notebook?.isEmpty == false
-            || sheet.backup?.reading.isEmpty == false
-        else {
+        guard !sheet.rows.isEmpty || sheet.backup?.isEmpty == false else {
           throw Problem(L("没有可导入的词条。", "No entries to import."))
         }
         guard panel == nil else {
@@ -76,7 +67,7 @@ extension Store {
     p.nameFieldStringValue =
       backup
       ? appDisplayName + L(" 备份.json", " Backup.json")
-      : (scope?.title ?? "单词") + ".csv"
+      : scope.title + ".csv"
     if p.runModal() == .OK, let u = p.url {
       do {
         if backup {
@@ -90,5 +81,25 @@ extension Store {
         }
       } catch { self.error = error.localizedDescription }
     }
+  }
+  func new(_ word: String = "") {
+    var e = Entry(book: scope.book ?? "我的生词", data: ["word": word])
+    if case .group(_, let g) = scope { e[.group] = g }
+    panel = .create(e)
+  }
+  @objc func collect(
+    _ board: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>
+  ) {
+    guard let s = board.string(forType: .string)?.clean, !s.isEmpty else { return }
+    guard panel == nil else {
+      error.pointee =
+        L(
+          "请先关闭 \(appDisplayName) 中打开的面板。", "Close the open panel in \(appDisplayName) first."
+        ) as NSString
+      return
+    }
+    NSApp.activate(ignoringOtherApps: true)
+    NSApp.windows.first(where: { $0.canBecomeMain })?.makeKeyAndOrderFront(nil)
+    panel = .create(Entry(book: "我的生词", data: ["word": s]))
   }
 }

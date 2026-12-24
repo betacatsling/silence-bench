@@ -17,6 +17,8 @@ jobs:
           persist-credentials: false
       - name: Test
         run: ./check.sh
+      - name: Verify standalone storage and search benchmark
+        run: ./Tools/benchmark.sh
       - name: Build and verify signed app
         run: ./build.sh release
       - name: Compile for Apple Silicon
