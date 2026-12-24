@@ -110,7 +110,7 @@ struct BookmarkControl: View {
 
 struct Browser: View {
   @LocalState private var columns: NavigationSplitViewVisibility = .automatic
-  @LocalState private var collapsedBook: String?
+  @LocalState private var expandedBook: String?
   @EnvironmentObject var s: Store
 
   var body: some View {
@@ -128,7 +128,15 @@ struct Browser: View {
       }
     }
     .navigationTitle(appDisplayName)
-    .onChange(of: s.scope?.book) { collapsedBook = nil }
+    .onChange(of: s.scope, initial: true) { previous, current in
+      // Restore a selected chapter in place. Restoring a whole book should
+      // leave its summary closed until the user opens it.
+      if case .group(let book, _) = current {
+        expandedBook = book
+      } else if previous != current {
+        expandedBook = current?.book
+      }
+    }
     .sheet(item: $s.panel) { p in
       Group {
         switch p {
@@ -222,7 +230,7 @@ struct Browser: View {
     } content: {
       VStack(spacing: 0) {
         // With the sidebar collapsed this column owns the traffic lights and the sidebar toggle.
-        ListHeading().padding(.top, columns == .doubleColumn ? 38 : 0)
+        ListHeading(expandedBook: expandedBook).padding(.top, columns == .doubleColumn ? 38 : 0)
         if s.scope == .notebook { NotebookList() } else { list }
       }.ignoresSafeArea(.container, edges: .top)
         .navigationSplitViewColumnWidth(min: 198, ideal: 246, max: 380)
@@ -305,55 +313,54 @@ struct Browser: View {
   // A hidden chapter remains the current scope. Only project it onto the
   // parent for List's selection so folding never resets a search or passage.
   private var sidebarSelection: Scope? {
-    if let collapsedBook, s.scope?.book == collapsedBook { return .book(collapsedBook) }
+    if let book = s.scope?.book, expandedBook != book { return .book(book) }
     return s.scope
   }
 
   @ViewBuilder private func bookRow(_ book: String) -> some View {
     let scope = Scope.book(book)
-    let counts = s.bookCounts(book)
-    let hasWords = s.count(scope) > 0
-    let label = Label {
-      VStack(alignment: .leading, spacing: 3) {
+    let hasGroups = s.groups[book]?.isEmpty == false
+    if hasGroups || (s.scope == scope && s.reading == nil) {
+      let expanded = expandedBook == book
+      let action = hasGroups
+        ? (expanded ? L("收起分组", "Collapse chapters") : L("展开分组", "Expand chapters"))
+        : (expanded ? L("隐藏学习情况", "Hide study counts") : L("查看学习情况", "Show study counts"))
+      let label = Label {
         Text(book).lineLimit(1)
-        if hasWords {
-          Text(counts.summary)
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-            .lineLimit(1).minimumScaleFactor(0.85)
-        }
-      }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
-    } icon: {
-      Image(systemName: "book.closed.fill").foregroundStyle(.teal)
-    }
-    if s.groups[book]?.isEmpty == false {
-      let expanded = s.scope?.book == book && collapsedBook != book
-      let action = expanded ? L("收起分组", "Collapse chapters") : L("展开分组", "Expand chapters")
+      } icon: {
+        Image(systemName: "book.closed.fill").foregroundStyle(.teal)
+      }
       let toggle = {
         if s.scope?.book != book {
           s.selectLibraryScope(scope)
         } else {
-          collapsedBook = expanded ? book : nil
+          expandedBook = expanded ? nil : book
         }
       }
-      let disclosure = Image(systemName: expanded ? "chevron.down" : "chevron.right")
-        .font(.system(size: 10, weight: .semibold)).frame(width: 18, height: 30)
-        .foregroundStyle(.secondary).contentShape(Rectangle())
+      let disclosure = HStack(spacing: 5) {
+        Text(s.count(scope), format: .number).font(.caption).monospacedDigit()
+        if hasGroups {
+          Image(systemName: expanded ? "chevron.down" : "chevron.right")
+            .font(.system(size: 10, weight: .semibold)).frame(width: 12, height: 22)
+        }
+      }.foregroundStyle(.secondary).contentShape(Rectangle())
       HStack(spacing: 4) {
         if sidebarSelection == scope {
           Button(action: toggle) {
             HStack(spacing: 4) {
               label
+              Spacer(minLength: 0)
               disclosure
             }.contentShape(Rectangle())
           }.buttonStyle(.plain).accessibilityLabel(book + " · " + action)
-            .accessibilityValue(counts.summary)
         } else {
           label
+          Spacer(minLength: 0)
           Button(action: toggle) { disclosure }.buttonStyle(.plain).accessibilityLabel(action)
         }
-      }.tag(scope).help(book + " · " + counts.summary + " · " + action)
+      }.tag(scope).help(book + " · " + action)
     } else {
-      label.tag(scope).help(hasWords ? book + " · " + counts.summary : book)
+      row(scope, "book.closed.fill", .teal)
     }
   }
 
@@ -382,7 +389,7 @@ struct Browser: View {
               Divider()
               Button(L("移除词书…", "Remove Book…"), role: .destructive) { s.removingBook = b }
             }
-          if let gs = s.groups[b], s.scope?.book == b, collapsedBook != b {
+          if let gs = s.groups[b], s.scope?.book == b, expandedBook == b {
             ForEach(gs, id: \.self) { g in
               HStack(spacing: 8) {
                 Image(systemName: "text.alignleft").font(.caption).foregroundStyle(.secondary)

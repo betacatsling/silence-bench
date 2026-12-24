@@ -22,6 +22,12 @@ final class Store: NSObject, ObservableObject {
     scope == .notebook ? library.notebook?.count ?? 0 : index.totals[scope] ?? 0
   }
   func bookCounts(_ book: String) -> BookCounts { index.bookCounts(book) }
+  func openBookCounts(_ expandedBook: String?) -> BookCounts? {
+    guard let expandedBook, scope == .book(expandedBook), !studying, reading == nil,
+      vocabularyArticle == nil, query.isEmpty, count(.book(expandedBook)) > 0
+    else { return nil }
+    return bookCounts(expandedBook)
+  }
   private func writableDatabase() throws -> LibraryDatabase {
     guard let database else {
       throw Problem(L("请先检查本地词库文件。", "Check the local library file first."))

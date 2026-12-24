@@ -26,9 +26,21 @@ struct IconAction: View {
 
 struct ListHeading: View {
   @EnvironmentObject var s: Store
+  let expandedBook: String?
   @LocalState var searching = false
   @FocusState var focused: Bool
+
+  private var readerBook: String? {
+    guard !searching, s.query.isEmpty, let book = s.scope?.book,
+      s.library.reading.contains(where: { $0.book == book })
+        || s.visible.contains(where: { !$0["原文路径"].isEmpty })
+    else { return nil }
+    return book
+  }
+
   var body: some View {
+    let summary = searching ? nil : s.openBookCounts(expandedBook)?.summary
+    let reader = readerBook
     VStack(spacing: 0) {
       HStack(spacing: 6) {
         if searching || !s.query.isEmpty {
@@ -48,10 +60,7 @@ struct ListHeading: View {
             }.buttonStyle(.plain)
           }.padding(.horizontal, 10).frame(height: 32).background(.quaternary, in: Capsule())
         } else {
-          if let book = s.scope?.book,
-            s.library.reading.contains(where: { $0.book == book })
-              || s.visible.contains(where: { !$0["原文路径"].isEmpty })
-          {
+          if let book = reader {
             ReadingTabs(reading: false) { s.showReader(book) }.disabled(s.importingBook)
           } else {
             VStack(alignment: .leading, spacing: 2) {
@@ -60,8 +69,12 @@ struct ListHeading: View {
               )
               .lineLimit(1)
               let count = s.scope == .notebook ? s.marked.count : s.visible.count
-              Text(L("\(count) 个词条", "\(count) entries")).font(.system(size: 12)).foregroundStyle(
-                .secondary)
+              if let summary {
+                bookSummary(summary)
+              } else {
+                Text(L("\(count) 个词条", "\(count) entries")).font(.system(size: 12))
+                  .foregroundStyle(.secondary)
+              }
             }.help(s.scope?.title ?? "")
           }
           Spacer(minLength: 0)
@@ -78,6 +91,10 @@ struct ListHeading: View {
           }.keyboardShortcut(s.shortcuts[.search]).opacity(0)
         )
         .onChange(of: s.scope) { searching = false }
+      if reader != nil, let summary {
+        bookSummary(summary).frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 17).padding(.bottom, 9)
+      }
       if let id = s.vocabularyArticle, let article = s.article(id) {
         HStack(spacing: 6) {
           Image(systemName: "book.pages")
@@ -92,6 +109,11 @@ struct ListHeading: View {
           .padding(.horizontal, 17).padding(.bottom, 9)
       }
     }
+  }
+
+  private func bookSummary(_ text: String) -> some View {
+    Text(text).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+      .lineLimit(1).minimumScaleFactor(0.85).help(text)
   }
 }
 

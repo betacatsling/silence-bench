@@ -18,6 +18,36 @@ final class ProgressTests: XCTestCase {
     Entry(book: book, data: ["word": word, "group": group])
   }
 
+  @MainActor
+  func testOnlyOpenWholeBookShowsCounts() throws {
+    let store = Store(folder: folder)
+    let word = entry("tide")
+    let article = ReadingArticle(
+      book: "Coast", title: "On shore", source: "", path: "", text: "tide", styles: [],
+      marks: [ReadingMark(range: NSRange(location: 0, length: 4), entryID: word.id, word: "tide")])
+    try store.commit(Library(entries: [word], articles: [article]))
+    store.selectLibraryScope(.book("Coast"))
+    XCTAssertNil(store.openBookCounts(nil))
+    XCTAssertNil(store.openBookCounts("Other"))
+    XCTAssertEqual(store.openBookCounts("Coast"), BookCounts())
+    store.query = "tide"
+    XCTAssertNil(store.openBookCounts("Coast"))
+    store.query = ""
+    store.showReader("Coast")
+    XCTAssertNil(store.openBookCounts("Coast"))
+    store.showVocabulary(article, selected: word.id)
+    XCTAssertNil(store.openBookCounts("Coast"))
+    store.clearArticleFilter()
+    XCTAssertNotNil(store.openBookCounts("Coast"))
+    store.start()
+    XCTAssertNil(store.openBookCounts("Coast"))
+    store.browse()
+    for scope in [Scope.group("Coast", "A"), .all, .due, .stars, .notebook] {
+      store.selectLibraryScope(scope)
+      XCTAssertNil(store.openBookCounts("Coast"))
+    }
+  }
+
   func testDueDatesMoveIndependentlyOfMastery() {
     var rows = [
       entry("tide"), entry("ebb"), entry("sea", group: "B"),
