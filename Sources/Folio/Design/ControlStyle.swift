@@ -21,6 +21,11 @@ struct ControlBar<Content: View>: View {
       .padding(.leading, avoidsWindowButtons ? ControlMetrics.windowInset : ControlMetrics.inset)
       .padding(.trailing, ControlMetrics.inset)
       .frame(height: ControlMetrics.barHeight)
+      .background {
+        // Drag the window only from empty toolbar space. The tab slider and
+        // list divider must receive the complete pointer sequence themselves.
+        Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture())
+      }
   }
 }
 
@@ -35,7 +40,19 @@ extension View {
   }
 }
 
+private struct InToolGroup: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  fileprivate var inToolGroup: Bool {
+    get { self[InToolGroup.self] }
+    set { self[InToolGroup.self] = newValue }
+  }
+}
+
 struct ToolActionStyle: ButtonStyle {
+  @Environment(\.inToolGroup) private var grouped
   @Environment(\.isEnabled) private var enabled
   @LocalState private var hovering = false
 
@@ -43,7 +60,8 @@ struct ToolActionStyle: ButtonStyle {
     configuration.label
       .contentShape(Capsule())
       .background(
-        Color.primary.opacity(configuration.isPressed ? 0.13 : hovering && enabled ? 0.07 : 0),
+        Color.primary.opacity(
+          configuration.isPressed ? 0.13 : hovering && enabled && !grouped ? 0.07 : 0),
         in: Capsule()
       )
       .opacity(enabled ? 1 : 0.55)
@@ -53,8 +71,39 @@ struct ToolActionStyle: ButtonStyle {
 
 struct ToolGroup<Content: View>: View {
   @ViewBuilder let content: Content
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @LocalState private var hover: CGFloat?
+  @LocalState private var width: CGFloat = 0
+
   var body: some View {
-    HStack(spacing: 2) { content }.padding(.horizontal, 3).controlSurface(interactive: false)
+    // Tool groups contain equally sized controlIcon slots. The pointer crosses
+    // their gaps without losing the highlight or invoking adjacent commands.
+    let step = ControlMetrics.height + 2
+    let count = max(1, Int(((width - 4) / step).rounded()))
+    let track = LiquidTrack(count: count, width: width, inset: 2)
+    HStack(spacing: 2) { content }.padding(.horizontal, 3)
+      .environment(\.inToolGroup, true)
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.width
+      } action: {
+        width = $0
+      }
+      .background(alignment: .leading) {
+        if let hover {
+          LiquidHighlight(track: track, position: hover)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.23), value: hover)
+        }
+      }
+      .contentShape(Capsule())
+      .controlSurface()
+      .onContinuousHover { phase in
+        switch phase {
+        case .active(let point):
+          let next = track.position(at: point.x).rounded()
+          if next != hover { hover = next }
+        case .ended: hover = nil
+        }
+      }
   }
 }
 

@@ -30,8 +30,8 @@ struct ListHeading: View {
             prompt: L("搜索", "Search"), query: $store.query, focused: $focused,
             alwaysShowClear: true, clear: closeSearch, close: closeSearch)
         } else {
-          if let book = reader {
-            ReadingTabs(reading: false) { store.showReader(book) }.disabled(store.importingBook)
+          if reader != nil {
+            ReadingTabSlot(reading: false)
           } else {
             VStack(alignment: .leading, spacing: 2) {
               Text(store.scope.title).font(

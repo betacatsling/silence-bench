@@ -14,7 +14,7 @@ struct NotebookAction: View {
       store.addToNotebook(word, excerpt: source)
     }
     .foregroundStyle(saved ? Color.orange : accent)
-    .controlSurface().disabled(saved)
+    .controlSurface(saved ? .neutral : .accent).disabled(saved)
     .accessibilityIdentifier("folio.add-to-notebook")
     .help(
       saved
@@ -53,7 +53,6 @@ struct PersonalStars: View {
       }
     }
     .padding(.horizontal, 7).padding(.vertical, 1)
-    .controlSurface(interactive: false)
     .accessibilityElement(children: .contain)
     .accessibilityLabel(L("我的星级", "My rating"))
     .accessibilityValue(saved == 0 ? L("未评星", "Unrated") : L("\(saved) 星", "\(saved) stars"))

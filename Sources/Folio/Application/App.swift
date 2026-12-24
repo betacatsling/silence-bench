@@ -36,6 +36,7 @@ private struct FolioWindows: Scene {
     }
     .defaultSize(width: 1150, height: 740)
     .windowStyle(.hiddenTitleBar)
+    .windowBackgroundDragBehavior(.disabled)
     .commands { AppCommands(store: store, updates: updates, settings: settings) }
 
     Settings { configured(Preferences()) }
@@ -60,7 +61,6 @@ private struct WindowAppearance: NSViewRepresentable {
       super.viewDidMoveToWindow()
       window?.titlebarAppearsTransparent = true
       window?.titlebarSeparatorStyle = .none
-      window?.isMovableByWindowBackground = true
     }
   }
 }

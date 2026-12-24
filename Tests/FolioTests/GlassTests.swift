@@ -24,3 +24,29 @@ final class GlassTests: XCTestCase {
     }
   }
 }
+
+extension GlassTests {
+  func testSlidingSelectionStretchesBetweenStopsAndClampsToEnds() {
+    let track = LiquidTrack(count: 2, width: 114, inset: 3)
+    XCTAssertEqual(track.position(at: -18), 0)
+    XCTAssertEqual(track.position(at: 57), 0.5)
+    XCTAssertEqual(track.position(at: 135), 1)
+    XCTAssertEqual(track.bounds(at: 0), 3...57)
+    XCTAssertEqual(track.bounds(at: 1), 57...111)
+    let middle = track.bounds(at: 0.5)
+    XCTAssertGreaterThan(middle.upperBound - middle.lowerBound, track.stride)
+    XCTAssertEqual(middle.lowerBound + middle.upperBound, 114, accuracy: 0.001)
+  }
+
+  func testPointerTracksButtonsAcrossTheGaps() {
+    let track = LiquidTrack(count: 3, width: 112, inset: 2)
+    for (index, x) in [20.0, 56.0, 92.0].enumerated() {
+      XCTAssertEqual(track.position(at: x), CGFloat(index), accuracy: 0.001)
+    }
+    for x in -2...115 {
+      let bounds = track.bounds(at: track.position(at: CGFloat(x)))
+      XCTAssertGreaterThanOrEqual(bounds.lowerBound, 2)
+      XCTAssertLessThanOrEqual(bounds.upperBound, 110)
+    }
+  }
+}

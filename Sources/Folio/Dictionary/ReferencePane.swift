@@ -162,7 +162,7 @@ struct ReferencePane: View {
       .foregroundStyle(.secondary)
       .padding(.horizontal, 10).frame(height: ControlMetrics.compactHeight)
     }
-    .controlMenu(label).controlSurface()
+    .controlMenu(label)
     .accessibilityIdentifier("folio.dictionary")
     .help(L("跳到词典或调整顺序", "Jump to a dictionary or change the order"))
   }

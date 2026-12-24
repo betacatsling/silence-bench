@@ -13,6 +13,7 @@ struct Reader<Words: View, Detail: View>: View {
     return store.article(id)
   }
   @Binding var sidebarHidden: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ViewBuilder let words: Words
   @ViewBuilder let detail: Detail
   @LocalState private var query = ""
@@ -50,6 +51,23 @@ struct Reader<Words: View, Detail: View>: View {
           article: displayed, mark: mark,
           goBack: { jump = ReadingJump(range: mark.range) }, finish: { picked = nil }
         ).id(mark.id)
+      }
+    }
+    .overlayPreferenceValue(ReadingTabAnchors.self) { slots in
+      let reading = article != nil
+      GeometryReader { proxy in
+        if let anchor = slots[reading] {
+          ReadingTabs(reading: reading) {
+            if let article {
+              store.showVocabulary(article, selected: selected?.entryID)
+            } else if let book = store.scope.book {
+              store.showReader(book)
+            }
+          }
+          .disabled(!reading && store.importingBook)
+          .position(proxy[anchor])
+          .animation(reduceMotion ? nil : .easeInOut(duration: 0.30), value: reading)
+        }
       }
     }
     .ignoresSafeArea(.container, edges: .top)
@@ -106,9 +124,7 @@ struct Reader<Words: View, Detail: View>: View {
         }
         .keyboardShortcut(store.reading == nil ? nil : settings.shortcuts[.search])
       Spacer(minLength: 0)
-      ReadingTabs(reading: true) {
-        store.showVocabulary(article, selected: selected?.entryID)
-      }
+      ReadingTabSlot(reading: true)
       Spacer(minLength: 0)
       ToolGroup {
         ToolMenu(symbol: "textformat.size", title: L("字号与场景", "Text size and sections")) {
