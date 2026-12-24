@@ -27,23 +27,25 @@ struct WordInspector: View {
         }.foregroundStyle(accent).controlSurface().accessibilityIdentifier("reading.add")
       }
       Spacer(minLength: 0)
-      ToolGroup {
-        IconAction(symbol: "doc.on.doc", title: L("复制", "Copy")) {
-          NSPasteboard.general.clearContents()
-          NSPasteboard.general.setString(term, forType: .string)
-        }
-        if let entry {
-          BookmarkControl(entry: entry)
-          ToolMenu(symbol: "ellipsis", title: L("更多操作", "More actions")) {
-            Button(L("编辑词头与释义…", "Edit word and meaning…")) { editing = true }
-            Divider()
-            Button(L("取消这处划线…", "Remove highlight…"), role: .destructive) { confirming = true }
+      ColumnTools(anchor: .trailing) {
+        ToolGroup {
+          IconAction(symbol: "doc.on.doc", title: L("复制", "Copy")) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(term, forType: .string)
           }
-        } else {
-          IconAction(symbol: "xmark", title: L("关闭查词", "Close lookup"), action: finish)
+          if let entry {
+            BookmarkControl(entry: entry)
+            ToolMenu(symbol: "ellipsis", title: L("更多操作", "More actions")) {
+              Button(L("编辑词头与释义…", "Edit word and meaning…")) { editing = true }
+              Divider()
+              Button(L("取消这处划线…", "Remove highlight…"), role: .destructive) { confirming = true }
+            }
+          } else {
+            IconAction(symbol: "xmark", title: L("关闭查词", "Close lookup"), action: finish)
+          }
         }
+        NotebookAction(word: term, source: source)
       }
-      NotebookAction(word: term, source: source)
     }
   }
 

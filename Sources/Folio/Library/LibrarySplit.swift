@@ -4,8 +4,8 @@ extension FocusedValues {
   @Entry var librarySidebarHidden: Binding<Bool>?
 }
 
-/// Keep the native split and its draggable divider. Extending the split off
-/// the leading edge lets the entire column move without resizing text per frame.
+/// The native split supplies the draggable divider. The reader sits above its
+/// detail area so every column moves in one coordinate space, the window.
 struct LibrarySplit<Sidebar: View, Detail: View>: View {
   @Binding var hidden: Bool
   @ViewBuilder let sidebar: Sidebar
@@ -31,10 +31,11 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
           .allowsHitTesting(!hidden)
           .accessibilityHidden(hidden)
       } detail: {
-        detail
+        Color(nsColor: .textBackgroundColor)
       }
       .frame(width: geometry.size.width + shift, height: geometry.size.height)
       .offset(x: -shift)
+      detail.environment(\.sidebarInset, hidden ? 0 : width)
     }
     .onChange(of: columns) {
       hidden = columns == .detailOnly || columns == .doubleColumn
@@ -43,6 +44,11 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
       if !hidden { columns = .all }
     }
     .background(Color(nsColor: .textBackgroundColor))
+    .overlay(alignment: .topLeading) {
+      SidebarToggle(hidden: $hidden)
+        .padding(.leading, ControlMetrics.windowInset)
+        .frame(height: ControlMetrics.barHeight)
+    }
     .focusedSceneValue(\.librarySidebarHidden, $hidden)
   }
 }

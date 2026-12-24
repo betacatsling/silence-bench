@@ -108,22 +108,66 @@ struct ReadingText: NSViewRepresentable {
   final class ReadingScroll: NSScrollView {
     var pendingJump: ReadingJump?
     var reduceMotion = false
+    private var anchor: (article: UUID, range: NSRange, offset: CGFloat)?
+
+    // A pixel offset points at a different sentence after line wrapping changes.
+    // Keep the first visible line's character and its distance from the top.
+    override func setFrameSize(_ size: NSSize) {
+      if size.width != frame.width, contentView.bounds.minY > 0, anchor == nil,
+        pendingJump == nil, let view = documentView as? PassageView, let id = view.articleID,
+        let manager = view.layoutManager, let container = view.textContainer
+      {
+        let origin = view.textContainerOrigin
+        let top = contentView.bounds.minY - origin.y
+        let glyph = manager.glyphIndex(for: CGPoint(x: 0, y: top + 1), in: container)
+        if glyph < manager.numberOfGlyphs {
+          let rect = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+          anchor = (
+            id, NSRange(location: manager.characterIndexForGlyph(at: glyph), length: 1),
+            rect.minY - top
+          )
+        }
+      }
+      super.setFrameSize(size)
+    }
+
     override func layout() {
       super.layout()
-      guard let jump = pendingJump, let view = documentView as? PassageView,
-        view.lastJump == jump, let manager = view.layoutManager, let container = view.textContainer,
+      guard let view = documentView as? PassageView, let manager = view.layoutManager,
+        let container = view.textContainer,
         contentSize.width > 80, contentSize.height > 80, container.size.width > 50,
-        jump.range.upperBound <= view.string.utf16.count
+        pendingJump != nil || anchor != nil
       else { return }
+      let jump = pendingJump
+      let saved = anchor
       pendingJump = nil
+      anchor = nil
+      let range: NSRange
+      if let jump, view.lastJump == jump {
+        range = jump.range
+      } else if let saved, saved.article == view.articleID {
+        range = saved.range
+      } else {
+        return
+      }
+      guard range.upperBound <= view.string.utf16.count else { return }
       manager.ensureLayout(for: container)
-      let glyphs = manager.glyphRange(forCharacterRange: jump.range, actualCharacterRange: nil)
-      let rect = manager.boundingRect(forGlyphRange: glyphs, in: container)
-      let y = max(0, rect.midY + view.textContainerOrigin.y - contentSize.height * 0.38)
+      let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+      let lineY: CGFloat
+      if jump == nil, let saved, glyphs.location < manager.numberOfGlyphs {
+        lineY =
+          manager.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil).minY
+          - saved.offset
+      } else {
+        lineY =
+          manager.boundingRect(forGlyphRange: glyphs, in: container).midY - contentSize.height
+          * 0.38
+      }
+      let y = max(0, lineY + view.textContainerOrigin.y)
       let top = min(y, max(0, view.frame.height - contentSize.height))
       contentView.scroll(to: NSPoint(x: 0, y: top))
       reflectScrolledClipView(contentView)
-      if jump.indicate && !reduceMotion { view.showFindIndicator(for: jump.range) }
+      if jump?.indicate == true && !reduceMotion { view.showFindIndicator(for: range) }
     }
   }
 

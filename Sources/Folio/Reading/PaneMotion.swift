@@ -4,24 +4,26 @@ import SwiftUI
 /// SwiftUI lays out both panes at their final sizes. Core Animation interpolates
 /// only a clip or a translation, without calling SwiftUI on each display refresh.
 struct PaneMotion<Content: View>: NSViewRepresentable {
-  enum Effect { case reveal, translate }
-  let effect: Effect
   let reading: Bool
+  let sidebarHidden: Bool
   let destination: CGFloat
+  var revealFrom: CGFloat? = nil
   @ViewBuilder var content: Content
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: Host, context: Context) -> CGSize? {
-    proposal.replacingUnspecifiedDimensions()
+    if proposal.width == nil { return nsView.root.fittingSize }
+    return proposal.replacingUnspecifiedDimensions()
   }
 
   func makeNSView(context: Context) -> Host {
-    Host(content: Root(content: content, values: context.environment), effect: effect)
+    Host(content: Root(content: content, values: context.environment), reveal: revealFrom != nil)
   }
 
   func updateNSView(_ host: Host, context: Context) {
     host.root.rootView = Root(content: content, values: context.environment)
     host.update(
-      reading: reading, destination: destination,
+      reading: reading, sidebarHidden: sidebarHidden, destination: destination,
+      revealFrom: revealFrom,
       reduceMotion: context.environment.accessibilityReduceMotion)
   }
 
@@ -34,14 +36,14 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
   final class Host: NSView {
     let root: NSHostingView<Root>
     private let maskLayer: CALayer?
-    private var last: (reading: Bool, destination: CGFloat)?
+    private var last: (reading: Bool, hidden: Bool, x: CGFloat, clip: CGFloat)?
 
-    init(content: Root, effect: Effect) {
+    init(content: Root, reveal: Bool) {
       root = NSHostingView(rootView: content)
-      maskLayer = effect == .reveal ? CALayer() : nil
+      maskLayer = reveal ? CALayer() : nil
       super.init(frame: .zero)
       wantsLayer = true
-      root.sizingOptions = []
+      root.sizingOptions = [.intrinsicContentSize]
       root.safeAreaRegions = []
       root.autoresizingMask = [.width, .height]
       addSubview(root)
@@ -64,20 +66,65 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
       }
     }
 
-    func update(reading: Bool, destination: CGFloat, reduceMotion: Bool) {
-      guard let moving = maskLayer ?? layer else { return }
+    func update(
+      reading: Bool, sidebarHidden: Bool, destination: CGFloat, revealFrom: CGFloat?,
+      reduceMotion: Bool
+    ) {
+      let clip = revealFrom ?? 0
       let previous = last
-      last = (reading, destination)
-      let changedMode = previous?.reading != reading
-      guard changedMode || previous?.destination != destination || reduceMotion else { return }
+      last = (reading, sidebarHidden, destination, clip)
+      let switching = previous?.reading != reading
+      let sliding = previous?.hidden != sidebarHidden
+      guard
+        switching || sliding || previous?.x != destination || previous?.clip != clip || reduceMotion
+      else { return }
 
       CATransaction.begin()
       CATransaction.setDisableActions(true)
-      maskLayer?.position.x = destination
-      Motion.pane.slide(
-        moving, from: previous?.destination ?? destination, to: destination,
-        on: window?.screen, animated: changedMode && !reduceMotion)
+      if let maskLayer {
+        maskLayer.position.x = clip
+        Motion.pane.slide(
+          maskLayer, from: previous?.clip ?? clip, to: clip, on: window?.screen,
+          animated: (switching || sliding) && !reduceMotion)
+      }
+      if let layer {
+        Motion.pane.slide(
+          layer, from: previous?.x ?? destination, to: destination, on: window?.screen,
+          animated: (switching || sliding) && !reduceMotion)
+      }
       CATransaction.commit()
     }
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var sidebarInset: CGFloat = 0
+  @Entry var readingColumn = false
+  @Entry var columnWidth: CGFloat = 0
+}
+
+/// Compensate for the column changing width while its leading edge is moving.
+/// In particular, a trailing button in the last column stays fixed in the window.
+struct ColumnTools<Content: View>: View {
+  enum Anchor { case center, trailing, afterTabs }
+  let anchor: Anchor
+  @ViewBuilder let content: Content
+  @Environment(\.readingColumn) private var reading
+  @Environment(\.columnWidth) private var width
+  @Environment(\.sidebarInset) private var inset
+
+  private var position: CGFloat {
+    switch anchor {
+    case .center: width / 2
+    case .trailing: width
+    case .afterTabs: ReadingTabs.leadingInset(sidebarHidden: inset == 0)
+    }
+  }
+
+  var body: some View {
+    PaneMotion(reading: reading, sidebarHidden: inset == 0, destination: position) {
+      HStack(spacing: ControlMetrics.spacing) { content }.glassGroup()
+    }
+    .fixedSize()
   }
 }

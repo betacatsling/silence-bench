@@ -19,11 +19,11 @@ struct MainWindow: View {
         Session().id(store.runID)
       } else {
         LibrarySplit(hidden: $sidebarHidden) {
-          LibrarySidebar(disclosure: $disclosure, sidebarHidden: $sidebarHidden)
+          LibrarySidebar(disclosure: $disclosure)
         } detail: {
           Reader(
             article: store.reading.flatMap { store.article($0.articleID) },
-            sidebarHidden: $sidebarHidden, showsTabs: tabs
+            sidebarHidden: sidebarHidden, showsTabs: tabs
           ) {
             VStack(spacing: 0) {
               ListHeading(

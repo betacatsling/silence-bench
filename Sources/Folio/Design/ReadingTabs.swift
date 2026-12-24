@@ -4,11 +4,16 @@ struct ReadingTabs: View {
   let reading: Bool
   let switchMode: () -> Void
   nonisolated static let width: CGFloat = 114
-  // The sidebar toggle takes the place of the collapsed column's header.
+  // The toggle is fixed in the window. Leave room for it when the sidebar closes.
+  nonisolated static func leadingInset(sidebarHidden: Bool) -> CGFloat {
+    sidebarHidden
+      ? ControlMetrics.windowInset + ControlMetrics.height + ControlMetrics.spacing
+      : ControlMetrics.inset
+  }
+
   nonisolated static func minimumListWidth(sidebarHidden: Bool) -> CGFloat {
-    let margin = sidebarHidden ? ControlMetrics.windowInset : ControlMetrics.inset
-    let toggle = sidebarHidden ? ControlMetrics.height + ControlMetrics.spacing : 0
-    return margin + toggle + width + ControlMetrics.height + 2 * ControlMetrics.spacing
+    leadingInset(sidebarHidden: sidebarHidden) + width + ControlMetrics.height + 2
+      * ControlMetrics.spacing
       + ControlMetrics.inset
   }
 

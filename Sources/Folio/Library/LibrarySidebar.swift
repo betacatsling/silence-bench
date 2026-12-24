@@ -29,12 +29,11 @@ struct SidebarDisclosure {
 
 struct LibrarySidebar: View {
   @Binding var disclosure: SidebarDisclosure
-  @Binding var sidebarHidden: Bool
   @EnvironmentObject private var store: Store
 
   var body: some View {
     VStack(spacing: 0) {
-      SidebarToggle(hidden: $sidebarHidden).bar()
+      ControlBar(avoidsWindowButtons: true) { Spacer(minLength: 0) }
       StudyButton(store: store) { title in
         Label(title, systemImage: "play.fill")
           .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
@@ -209,12 +208,5 @@ struct SidebarToggle: View {
     IconAction(symbol: "sidebar.left", title: title) {
       hidden.toggle()
     }.controlSurface()
-  }
-
-  func bar() -> some View {
-    ControlBar(avoidsWindowButtons: true) {
-      Spacer(minLength: 0)
-      self
-    }
   }
 }

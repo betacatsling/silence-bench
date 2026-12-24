@@ -12,7 +12,8 @@ struct Reader<Words: View, Detail: View>: View {
     guard let id = store.vocabularyArticle, previous?.articleID == id else { return nil }
     return store.article(id)
   }
-  @Binding var sidebarHidden: Bool
+  let sidebarHidden: Bool
+  @Environment(\.sidebarInset) private var inset
   let showsTabs: Bool
   @ViewBuilder let words: Words
   @ViewBuilder let detail: Detail
@@ -57,9 +58,9 @@ struct Reader<Words: View, Detail: View>: View {
       }
     }
     .overlay(alignment: .topLeading) {
-      HStack(spacing: ControlMetrics.spacing) {
-        if sidebarHidden { SidebarToggle(hidden: $sidebarHidden) }
-        if article != nil || showsTabs {
+      if article != nil || showsTabs {
+        let left = inset + ReadingTabs.leadingInset(sidebarHidden: sidebarHidden)
+        PaneMotion(reading: false, sidebarHidden: sidebarHidden, destination: left) {
           ReadingTabs(reading: article != nil) {
             if let article {
               store.showVocabulary(article, selected: selected?.entryID)
@@ -69,10 +70,9 @@ struct Reader<Words: View, Detail: View>: View {
           }
           .disabled(article == nil && store.importingBook)
         }
+        .frame(width: ReadingTabs.width, height: ControlMetrics.barHeight)
+        .offset(x: left)
       }
-      .glassGroup()
-      .padding(.leading, sidebarHidden ? ControlMetrics.windowInset : ControlMetrics.inset)
-      .frame(height: ControlMetrics.barHeight)
     }
     .ignoresSafeArea(.container, edges: .top)
     .onChange(of: store.reading, initial: true) { _, point in
@@ -119,36 +119,40 @@ struct Reader<Words: View, Detail: View>: View {
     ControlBar(avoidsWindowButtons: sidebarHidden) {
       if sidebarHidden { Color.clear.frame(width: ControlMetrics.height) }
       Color.clear.frame(width: ReadingTabs.width)
-      IconAction(symbol: "books.vertical", title: L("文章目录", "Articles")) {
-        directoryOpen = true
-      }.controlSurface()
-        .popover(isPresented: $directoryOpen, arrowEdge: .bottom) {
-          directory(article).frame(width: 290, height: 420)
-        }
-        .keyboardShortcut(store.reading == nil ? nil : settings.shortcuts[.search])
+      ColumnTools(anchor: .afterTabs) {
+        IconAction(symbol: "books.vertical", title: L("文章目录", "Articles")) {
+          directoryOpen = true
+        }.controlSurface()
+          .popover(isPresented: $directoryOpen, arrowEdge: .bottom) {
+            directory(article).frame(width: 290, height: 420)
+          }
+          .keyboardShortcut(store.reading == nil ? nil : settings.shortcuts[.search])
+      }
       Spacer(minLength: 0)
-      ToolGroup {
-        ToolMenu(symbol: "textformat.size", title: L("字号与场景", "Text size and sections")) {
-          Button(L("放大字号", "Larger text")) { size = min(30, size + 1) }.disabled(size >= 30)
-          Button(L("缩小字号", "Smaller text")) { size = max(15, size - 1) }.disabled(size <= 15)
-          Button(L("默认字号", "Default size")) { size = 20 }
-          let sections = article.styles.filter { $0.kind == .heading }
-          if !sections.isEmpty {
-            Divider()
-            Section(L("跳到场景", "Go to section")) {
-              ForEach(sections, id: \.range.location) { section in
-                Button(article.string(section.range)) {
-                  jump = ReadingJump(range: section.range, indicate: true)
+      ColumnTools(anchor: .trailing) {
+        ToolGroup {
+          ToolMenu(symbol: "textformat.size", title: L("字号与场景", "Text size and sections")) {
+            Button(L("放大字号", "Larger text")) { size = min(30, size + 1) }.disabled(size >= 30)
+            Button(L("缩小字号", "Smaller text")) { size = max(15, size - 1) }.disabled(size <= 15)
+            Button(L("默认字号", "Default size")) { size = 20 }
+            let sections = article.styles.filter { $0.kind == .heading }
+            if !sections.isEmpty {
+              Divider()
+              Section(L("跳到场景", "Go to section")) {
+                ForEach(sections, id: \.range.location) { section in
+                  Button(article.string(section.range)) {
+                    jump = ReadingJump(range: section.range, indicate: true)
+                  }
                 }
               }
             }
           }
+          IconAction(symbol: "sidebar.right", title: L("显示或隐藏释义", "Toggle definitions")) {
+            inspector.toggle()
+          }
+          .foregroundStyle(inspector && selected != nil ? accent : Color.primary)
+          .disabled(selected == nil)
         }
-        IconAction(symbol: "sidebar.right", title: L("显示或隐藏释义", "Toggle definitions")) {
-          inspector.toggle()
-        }
-        .foregroundStyle(inspector && selected != nil ? accent : Color.primary)
-        .disabled(selected == nil)
       }
     }
   }

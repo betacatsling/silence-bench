@@ -6,6 +6,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
   let reading: Bool
   let inspecting: Bool
   let sidebarHidden: Bool
+  @Environment(\.sidebarInset) private var inset
   @ViewBuilder let words: Words
   @ViewBuilder let detail: Detail
   @ViewBuilder let text: TextPane
@@ -16,12 +17,15 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
 
   var body: some View {
     GeometryReader { geo in
-      let width = geo.size.width
+      let width = max(0, geo.size.width - inset)
       // Reserve the traffic lights, sidebar toggle, two tabs and search in one row.
       let minimum = ReadingTabs.minimumListWidth(sidebarHidden: sidebarHidden)
       let range = minimum...max(minimum, min(380, width - 350))
       let base = min(range.upperBound, max(range.lowerBound, listWidth))
       let list = min(range.upperBound, max(range.lowerBound, base + drag))
+      // The search and reading tools may still be moving in from the old,
+      // wider column. Keep room for their layers until the divider covers them.
+      let listCanvas = max(list, ReadingTabs.minimumListWidth(sidebarHidden: true))
       let maxInspector = max(
         0, width - ReadingTabs.minimumReaderWidth(sidebarHidden: sidebarHidden) - 1)
       let side = min(465, max(310, width * 0.40), maxInspector)
@@ -30,23 +34,32 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
       let paper = Color(nsColor: .textBackgroundColor)
 
       ZStack(alignment: .leading) {
-        // Keep the native list and search field in the window's responder chain.
-        words
-          .frame(width: list, height: geo.size.height)
-          .background(Color(nsColor: .windowBackgroundColor))
-          .allowsHitTesting(!reading)
-          .accessibilityHidden(reading)
+        PaneMotion(reading: false, sidebarHidden: sidebarHidden, destination: inset) {
+          words.environment(\.columnWidth, list)
+            .frame(width: list, height: geo.size.height)
+            .frame(width: listCanvas, alignment: .leading)
+            .background(Color(nsColor: .windowBackgroundColor))
+        }
+        .frame(width: listCanvas, height: geo.size.height)
+        .offset(x: inset)
+        .allowsHitTesting(!reading)
+        .accessibilityHidden(reading)
 
-        PaneMotion(effect: .reveal, reading: reading, destination: reading ? 0 : list) {
-          text
+        PaneMotion(
+          reading: reading, sidebarHidden: sidebarHidden, destination: inset,
+          revealFrom: reading ? 0 : list
+        ) {
+          text.environment(\.columnWidth, bodyWidth)
             .frame(width: bodyWidth, height: geo.size.height)
+            .frame(width: bodyWidth + inset, alignment: .leading)
             .background(paper)
         }
-        .frame(width: bodyWidth, height: geo.size.height)
+        .frame(width: bodyWidth + inset, height: geo.size.height)
+        .offset(x: inset)
         .allowsHitTesting(reading)
         .accessibilityHidden(!reading)
 
-        PaneMotion(effect: .translate, reading: reading, destination: split) {
+        PaneMotion(reading: reading, sidebarHidden: sidebarHidden, destination: inset + split) {
           ZStack(alignment: .leading) {
             detail
               .frame(width: max(0, width - list - 1), height: geo.size.height)
@@ -55,6 +68,8 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
               .frame(width: side, height: geo.size.height)
               .paneVisible(reading && inspecting)
           }
+          .environment(\.columnWidth, max(0, width - split - 1))
+          .environment(\.readingColumn, reading)
           .frame(width: width, height: geo.size.height, alignment: .leading)
           .background(paper)
           .overlay(alignment: .leading) {
@@ -63,7 +78,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
           }
         }
         .frame(width: width, height: geo.size.height)
-        .offset(x: split)
+        .offset(x: inset + split)
 
         if !reading {
           Color.clear.frame(width: 9)
@@ -84,21 +99,19 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
               let delta = direction == .increment ? 12.0 : -12.0
               listWidth = min(range.upperBound, max(range.lowerBound, base + delta))
             }
-            .offset(x: split - 4)
+            .offset(x: inset + split - 4)
             .transition(.identity)
         }
       }
-      .frame(width: width, height: geo.size.height, alignment: .leading)
+      .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
       .clipped()
-      .background(paper)
     }
   }
 }
 
 extension View {
   fileprivate func paneVisible(_ active: Bool) -> some View {
-    clipped()
-      .opacity(active ? 1 : 0)
+    opacity(active ? 1 : 0)
       .allowsHitTesting(active)
       .accessibilityHidden(!active)
       .transition(.identity)

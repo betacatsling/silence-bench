@@ -46,10 +46,12 @@ struct ListHeading: View {
             }.help(store.scope.title)
           }
           Spacer(minLength: 0)
-          IconAction(symbol: "magnifyingglass", title: ShortcutAction.search.title) {
-            openSearch()
+          ColumnTools(anchor: .trailing) {
+            IconAction(symbol: "magnifyingglass", title: ShortcutAction.search.title) {
+              openSearch()
+            }
+            .controlSurface()
           }
-          .controlSurface()
         }
       }
       .background(
@@ -93,41 +95,45 @@ struct DetailControls: View {
         .controlSurface()
       Spacer(minLength: 0)
       if store.selectedWord != nil || store.current != nil {
-        ToolGroup {
-          IconAction(symbol: "speaker.wave.2", title: ShortcutAction.readWord.title) {
-            store.performWordAction(.readWord)
-          }
-          if store.current?[.example].isEmpty == false {
-            IconAction(symbol: "text.bubble", title: ShortcutAction.readExample.title) {
-              store.performWordAction(.readExample)
+        ColumnTools(anchor: .center) {
+          ToolGroup {
+            IconAction(symbol: "speaker.wave.2", title: ShortcutAction.readWord.title) {
+              store.performWordAction(.readWord)
             }
-          }
-          IconAction(symbol: "doc.on.doc", title: ShortcutAction.copyWord.title) {
-            store.performWordAction(.copyWord)
+            if store.current?[.example].isEmpty == false {
+              IconAction(symbol: "text.bubble", title: ShortcutAction.readExample.title) {
+                store.performWordAction(.readExample)
+              }
+            }
+            IconAction(symbol: "doc.on.doc", title: ShortcutAction.copyWord.title) {
+              store.performWordAction(.copyWord)
+            }
           }
         }
       }
       Spacer(minLength: 0)
-      ToolGroup {
-        if let entry = store.current { BookmarkControl(entry: entry) }
-        ToolMenu(symbol: "ellipsis", title: L("更多操作", "More actions")) {
-          if let book = store.scope.book {
-            Button(L("重命名词书…", "Rename Book…")) { store.panel = .rename(book) }.disabled(
-              store.importingBook)
-            Divider()
-          }
-          Button(L("导出当前列表…", "Export list…")) { store.export(backup: false) }
-          Button(L("备份所有词书…", "Back up library…")) { store.export(backup: true) }
-          if let entry = store.current {
-            Divider()
-            Button(L("删除单词…", "Delete word…"), role: .destructive) {
-              store.pendingRemoval = .entry(entry)
+      ColumnTools(anchor: .trailing) {
+        ToolGroup {
+          if let entry = store.current { BookmarkControl(entry: entry) }
+          ToolMenu(symbol: "ellipsis", title: L("更多操作", "More actions")) {
+            if let book = store.scope.book {
+              Button(L("重命名词书…", "Rename Book…")) { store.panel = .rename(book) }.disabled(
+                store.importingBook)
+              Divider()
+            }
+            Button(L("导出当前列表…", "Export list…")) { store.export(backup: false) }
+            Button(L("备份所有词书…", "Back up library…")) { store.export(backup: true) }
+            if let entry = store.current {
+              Divider()
+              Button(L("删除单词…", "Delete word…"), role: .destructive) {
+                store.pendingRemoval = .entry(entry)
+              }
             }
           }
         }
-      }
-      if let entry = store.current, store.scope != .notebook {
-        NotebookAction(word: entry.word, source: store.notebookSource(entry))
+        if let entry = store.current, store.scope != .notebook {
+          NotebookAction(word: entry.word, source: store.notebookSource(entry))
+        }
       }
     }
   }
