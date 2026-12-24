@@ -102,23 +102,6 @@ struct Session: View {
       }.padding(.horizontal, 5).padding(.vertical, 1).controlSurface()
     }.padding(.leading, 92).padding(.trailing, 20)
       .frame(height: 58)
-      .overlay {
-        if s.practice == nil {
-          let progress = s.progress(e.book)
-          Button {
-            s.panel = .progress(e.book)
-          } label: {
-            VStack(spacing: 5) {
-              HStack(spacing: 8) {
-                Text(e.book).font(.callout.weight(.medium)).lineLimit(1)
-                Spacer(minLength: 0)
-                Text(progress.studiedLabel).font(.caption).monospacedDigit().fixedSize()
-              }.foregroundStyle(.secondary)
-              StudyTrack(progress: progress, height: 3)
-            }.frame(maxWidth: 240).padding(.vertical, 5).contentShape(Rectangle())
-          }.buttonStyle(.plain).help(L("查看学习进度", "Show study progress"))
-        }
-      }
   }
 
   func front(_ e: Entry) -> some View {

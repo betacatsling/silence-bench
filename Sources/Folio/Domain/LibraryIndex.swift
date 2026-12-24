@@ -12,24 +12,45 @@ enum Scope: Hashable, Codable {
   }
 }
 
-/// One entry counts once, including a first answer of "Again".
-struct StudyProgress: Equatable {
-  var studied = 0
-  var total = 0
-  var remaining: Int { total - studied }
-  var fraction: Double { total > 0 ? Double(studied) / Double(total) : 0 }
-}
-
-struct StudyBreakdown {
-  var learning = 0
-  var reviewing = 0
+struct BookCounts: Equatable {
+  var mastered = 0
   var due = 0
-  var nextReview: Date?
-  var ungrouped = StudyProgress()
 }
 
-private extension Entry {
-  var studied: Bool { (card?.reps ?? 0) > 0 }
+// A word can be due for maintenance without losing its review-stage status.
+private struct BookSchedule {
+  var counts = BookCounts()
+  var dueDates: [Date] = []
+  var nextDue: Date? { counts.due < dueDates.count ? dueDates[counts.due] : nil }
+
+  mutating func advance(to now: Date) {
+    while counts.due > 0 && dueDates[counts.due - 1] > now { counts.due -= 1 }
+    while counts.due < dueDates.count && dueDates[counts.due] <= now { counts.due += 1 }
+  }
+
+  mutating func update(from before: Entry, to after: Entry) {
+    if before.card?.state == .review { counts.mastered -= 1 }
+    if after.card?.state == .review { counts.mastered += 1 }
+    if before.card?.due != after.card?.due {
+      if let old = before.card?.due {
+        let j = insertionIndex(old)
+        if j < dueDates.count && dueDates[j] == old { dueDates.remove(at: j) }
+      }
+      if let date = after.card?.due { dueDates.insert(date, at: insertionIndex(date)) }
+      counts.due = min(counts.due, dueDates.count)
+    }
+  }
+
+  private func insertionIndex(_ date: Date) -> Int {
+    var low = 0
+    var high = dueDates.count
+    while low < high {
+      let middle = low + (high - low) / 2
+      if dueDates[middle] < date { low = middle + 1 } else { high = middle }
+    }
+    return low
+  }
+
 }
 
 /// Positions and normalized text are rebuilt on structural changes only.
@@ -40,10 +61,8 @@ struct LibraryIndex {
   private(set) var books: [String] = []
   private(set) var groups: [String: [String]] = [:]
   private(set) var totals: [Scope: Int] = [:]
-  private var studied: [Scope: Int] = [:]
   private(set) var nextDue: Date?
-  private var dueDates: [Date] = []
-  private var cursor = 0
+  private var schedules: [String: BookSchedule] = [:]
 
   init(entries: [Entry], now: Date = Date()) {
     positions.reserveCapacity(entries.count)
@@ -64,10 +83,12 @@ struct LibraryIndex {
         totals[group, default: 0] += 1
       }
       if e.starred { totals[.stars, default: 0] += 1 }
-      if e.studied { adjustStudied(e, by: 1) }
-      if let due = e.card?.due { dueDates.append(due) }
+      if let card = e.card {
+        schedules[e.book, default: BookSchedule()].dueDates.append(card.due)
+        if card.state == .review { schedules[e.book]?.counts.mastered += 1 }
+      }
     }
-    dueDates.sort()
+    for book in books { schedules[book]?.dueDates.sort() }
     advance(to: now)
   }
 
@@ -77,67 +98,29 @@ struct LibraryIndex {
     value.folding(options: .caseInsensitive, locale: .current).precomposedStringWithCanonicalMapping
   }
 
+  func bookCounts(_ book: String) -> BookCounts {
+    schedules[book]?.counts ?? BookCounts()
+  }
+
   mutating func advance(to now: Date) {
-    while cursor > 0 && dueDates[cursor - 1] > now { cursor -= 1 }
-    while cursor < dueDates.count && dueDates[cursor] <= now { cursor += 1 }
-    totals[.due] = cursor
-    nextDue = cursor < dueDates.count ? dueDates[cursor] : nil
-  }
-
-  private mutating func adjustStudied(_ entry: Entry, by delta: Int) {
-    studied[.book(entry.book), default: 0] += delta
-    let group = entry["group"]
-    if !group.isEmpty { studied[.group(entry.book, group), default: 0] += delta }
-  }
-
-  func progress(_ book: String, group: String? = nil) -> StudyProgress {
-    let scope = group.map { Scope.group(book, $0) } ?? .book(book)
-    return StudyProgress(studied: studied[scope] ?? 0, total: totals[scope] ?? 0)
-  }
-
-  // Only the detail sheet needs the schedule. Keep the sidebar and study view O(1) per book.
-  func breakdown(_ book: String, entries: [Entry], now: Date) -> StudyBreakdown {
-    var result = StudyBreakdown()
-    for i in membership[.book(book)] ?? [] {
-      let entry = entries[i]
-      if entry["group"].isEmpty {
-        result.ungrouped.total += 1
-        if entry.studied { result.ungrouped.studied += 1 }
-      }
-      guard entry.studied, let card = entry.card else { continue }
-      if card.state == .review { result.reviewing += 1 } else { result.learning += 1 }
-      if card.due <= now {
-        result.due += 1
-      } else if card.due < (result.nextReview ?? .distantFuture) {
-        result.nextReview = card.due
-      }
+    var due = 0
+    nextDue = nil
+    for book in books {
+      schedules[book]?.advance(to: now)
+      guard let schedule = schedules[book] else { continue }
+      due += schedule.counts.due
+      if let date = schedule.nextDue { nextDue = min(nextDue ?? date, date) }
     }
-    return result
+    totals[.due] = due
   }
 
   mutating func update(at i: Int, from before: Entry, to after: Entry, now: Date) {
-    if before.studied != after.studied { adjustStudied(after, by: after.studied ? 1 : -1) }
     if before.starred != after.starred { totals[.stars, default: 0] += after.starred ? 1 : -1 }
     if before.data != after.data { text[i] = Self.fold(after.searchable) }
-    if before.card?.due != after.card?.due {
-      if let old = before.card?.due {
-        let j = insertionIndex(old)
-        if j < dueDates.count && dueDates[j] == old { dueDates.remove(at: j) }
-      }
-      if let date = after.card?.due { dueDates.insert(date, at: insertionIndex(date)) }
-      cursor = min(cursor, dueDates.count)
+    if before.card != after.card {
+      schedules[after.book, default: BookSchedule()].update(from: before, to: after)
     }
     advance(to: now)
-  }
-
-  private func insertionIndex(_ date: Date) -> Int {
-    var low = 0
-    var high = dueDates.count
-    while low < high {
-      let middle = low + (high - low) / 2
-      if dueDates[middle] < date { low = middle + 1 } else { high = middle }
-    }
-    return low
   }
 
   func matching(_ entries: [Entry], scope: Scope?, query: String, now: Date) -> [Entry] {

@@ -50,9 +50,6 @@ struct FolioApp: App {
       }
       CommandMenu(L("学习", "Study")) {
         Menu(L("切换词书", "Switch Book")) { BookOptions().environmentObject(store) }
-        Button(L("学习进度…", "Study Progress…")) {
-          if let book = store.progressBook { store.panel = .progress(book) }
-        }.disabled(store.books.isEmpty || store.panel != nil)
         Button(ShortcutAction.library.title) { store.browse() }
           .keyboardShortcut(store.shortcuts[.library])
         Button(ShortcutAction.start.title) { store.start() }
@@ -135,7 +132,6 @@ struct Browser: View {
     .sheet(item: $s.panel) { p in
       Group {
         switch p {
-        case .progress(let book): BookProgressSheet(book: book)
         case .rename(let book): RenameBook(book: book)
         case .create(let e): NewWord(entry: e)
         case .load(let data): ImportView(data: data)
@@ -315,18 +311,17 @@ struct Browser: View {
 
   @ViewBuilder private func bookRow(_ book: String) -> some View {
     let scope = Scope.book(book)
-    let progress = s.progress(book)
+    let counts = s.bookCounts(book)
+    let hasWords = s.count(scope) > 0
     let label = Label {
       VStack(alignment: .leading, spacing: 3) {
         Text(book).lineLimit(1)
-        if progress.total > 0 {
-          HStack(spacing: 7) {
-            StudyTrack(progress: progress, height: 3)
-            Text(progress.counts).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-              .fixedSize()
-          }
+        if hasWords {
+          Text(counts.summary)
+            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            .lineLimit(1).minimumScaleFactor(0.85)
         }
-      }.padding(.vertical, 2)
+      }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
     } icon: {
       Image(systemName: "book.closed.fill").foregroundStyle(.teal)
     }
@@ -351,14 +346,14 @@ struct Browser: View {
               disclosure
             }.contentShape(Rectangle())
           }.buttonStyle(.plain).accessibilityLabel(book + " · " + action)
-            .accessibilityValue(progress.studiedLabel)
+            .accessibilityValue(counts.summary)
         } else {
           label
           Button(action: toggle) { disclosure }.buttonStyle(.plain).accessibilityLabel(action)
         }
-      }.tag(scope).help(book + " · " + progress.studiedLabel + " · " + action)
+      }.tag(scope).help(book + " · " + counts.summary + " · " + action)
     } else {
-      label.tag(scope).help(progress.total > 0 ? book + " · " + progress.studiedLabel : book)
+      label.tag(scope).help(hasWords ? book + " · " + counts.summary : book)
     }
   }
 
@@ -375,21 +370,11 @@ struct Browser: View {
         row(.due, "clock.arrow.circlepath", .green)
         row(.stars, "bookmark.fill", .indigo)
         row(.notebook, "star.fill", .orange)
-        Button {
-          if let book = s.progressBook { s.panel = .progress(book) }
-        } label: {
-          Label {
-            Text(L("学习进度", "Study Progress"))
-          } icon: {
-            Image(systemName: "chart.bar.fill").foregroundStyle(accent)
-          }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(s.books.isEmpty)
       }
       Section(L("我的词书", "My Books")) {
         ForEach(s.books, id: \.self) { b in
           bookRow(b)
             .contextMenu {
-              Button(L("学习进度…", "Study Progress…")) { s.panel = .progress(b) }
               Button(L("阅读文章", "Read articles")) { s.showReader(b) }
               Button(L("导入文章…", "Import articles…")) { s.chooseArticles(b) }
               Button(L("学习这本词书", "Study This Book")) { s.openBook(b) }

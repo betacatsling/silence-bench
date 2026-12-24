@@ -12,15 +12,22 @@ extension Scope {
     }
   }
 }
+
+extension BookCounts {
+  var summary: String {
+    L(
+      "已掌握 \(mastered.formatted()) · 待复习 \(due.formatted())",
+      "\(mastered.formatted()) mastered · \(due.formatted()) due")
+  }
+}
+
 enum Panel: Identifiable {
-  case progress(String)
   case rename(String)
   case create(Entry)
   case load(SheetData)
   case catalog
   var id: String {
     switch self {
-    case .progress: "progress"
     case .rename: "rename"
     case .create: "create"
     case .load: "load"

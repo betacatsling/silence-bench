@@ -21,18 +21,7 @@ final class Store: NSObject, ObservableObject {
   func count(_ scope: Scope) -> Int {
     scope == .notebook ? library.notebook?.count ?? 0 : index.totals[scope] ?? 0
   }
-  func progress(_ book: String, group: String? = nil) -> StudyProgress {
-    index.progress(book, group: group)
-  }
-  func breakdown(_ book: String) -> StudyBreakdown {
-    index.breakdown(book, entries: library.entries, now: now)
-  }
-  var progressBook: String? {
-    if let reading, let article = article(reading.articleID) { return article.book }
-    if let book = scope?.book { return book }
-    if practice == nil, let current { return current.book }
-    return books.first
-  }
+  func bookCounts(_ book: String) -> BookCounts { index.bookCounts(book) }
   private func writableDatabase() throws -> LibraryDatabase {
     guard let database else {
       throw Problem(L("请先检查本地词库文件。", "Check the local library file first."))

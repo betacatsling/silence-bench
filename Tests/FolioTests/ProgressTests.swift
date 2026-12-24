@@ -6,6 +6,7 @@ import XCTest
 
 final class ProgressTests: XCTestCase {
   private let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
   override func tearDownWithError() throws {
     if FileManager.default.fileExists(atPath: folder.path) {
@@ -17,97 +18,103 @@ final class ProgressTests: XCTestCase {
     Entry(book: book, data: ["word": word, "group": group])
   }
 
-  func testStagesAndScheduleStayWithinEachBook() {
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
-    var entries = [
-      entry("tide"), entry("shore"), entry("tide", group: "B"),
-      entry("ebb", group: ""), entry("tide", book: "Other"), entry("new"),
+  func testDueDatesMoveIndependentlyOfMastery() {
+    var rows = [
+      entry("tide"), entry("ebb"), entry("sea", group: "B"),
+      entry("tide", book: "Other"), entry("new"),
     ]
-    entries[0].card = Card(due: now, reps: 1, state: .learning)
-    entries[1].card = Card(due: now.addingTimeInterval(80), reps: 9, state: .review)
-    entries[2].card = Card(due: now.addingTimeInterval(10), reps: 4, state: .relearning)
-    entries[4].card = Card(due: now.addingTimeInterval(-10), reps: 1, state: .learning)
-    entries[5].card = Card(due: now)
-    let index = LibraryIndex(entries: entries, now: now)
-    XCTAssertEqual(index.progress("Coast"), StudyProgress(studied: 3, total: 5))
-    XCTAssertEqual(index.progress("Coast", group: "A"), StudyProgress(studied: 2, total: 3))
-    XCTAssertEqual(index.progress("Other"), StudyProgress(studied: 1, total: 1))
-    let stats = index.breakdown("Coast", entries: entries, now: now)
-    XCTAssertEqual(stats.ungrouped, StudyProgress(studied: 0, total: 1))
-    XCTAssertEqual(stats.learning, 2)
-    XCTAssertEqual(stats.reviewing, 1)
-    XCTAssertEqual(stats.due, 1)
-    XCTAssertEqual(stats.nextReview, now.addingTimeInterval(10))
-    let later = index.breakdown("Coast", entries: entries, now: now.addingTimeInterval(80))
-    XCTAssertEqual(later.due, 3)
-    XCTAssertNil(later.nextReview)
-    XCTAssertEqual(index.progress("Missing").fraction, 0)
+    rows[0].card = Card(due: now, reps: 1, state: .learning)
+    rows[1].card = Card(due: now.addingTimeInterval(80), reps: 9, state: .review)
+    rows[2].card = Card(due: now.addingTimeInterval(10), reps: 4, state: .relearning)
+    rows[3].card = Card(due: now.addingTimeInterval(10), reps: 2, state: .review)
+    var index = LibraryIndex(entries: rows, now: now)
+    XCTAssertEqual(index.bookCounts("Coast"), BookCounts(mastered: 1, due: 1))
+    XCTAssertEqual(index.bookCounts("Other"), BookCounts(mastered: 1, due: 0))
+    XCTAssertEqual(index.bookCounts("Empty"), BookCounts())
+    XCTAssertEqual(index.nextDue, now.addingTimeInterval(10))
+    index.advance(to: now.addingTimeInterval(10))
+    XCTAssertEqual(index.bookCounts("Coast"), BookCounts(mastered: 1, due: 2))
+    XCTAssertEqual(index.bookCounts("Other"), BookCounts(mastered: 1, due: 1))
+    XCTAssertEqual(index.totals[.due], 3)
+    XCTAssertEqual(index.nextDue, now.addingTimeInterval(80))
+    index.advance(to: now.addingTimeInterval(80))
+    XCTAssertNil(index.nextDue)
+    XCTAssertEqual(index.totals[.due], 4)
+    index.advance(to: now.addingTimeInterval(-1))
+    XCTAssertEqual(index.totals[.due], 0)
+    XCTAssertEqual(index.bookCounts("Coast"), BookCounts(mastered: 1, due: 0))
+    XCTAssertEqual(index.nextDue, now)
+  }
+
+  func testIncrementalScheduleMatchesRebuildWithDuplicateDates() {
+    var rows = [entry("tide"), entry("shore"), entry("tide", book: "Other")]
+    var index = LibraryIndex(entries: rows, now: now)
+    for (i, state) in [
+      (0, CardState.review), (2, .learning), (1, .review),
+      (0, .relearning), (1, .learning), (2, .review),
+    ] {
+      let old = rows[i]
+      let due = i == 1 && state == .learning ? now.addingTimeInterval(60) : now
+      rows[i].card = Card(due: due, reps: 3, state: state)
+      index.update(at: i, from: old, to: rows[i], now: now)
+      let rebuilt = LibraryIndex(entries: rows, now: now)
+      for book in index.books {
+        XCTAssertEqual(index.bookCounts(book), rebuilt.bookCounts(book))
+      }
+      XCTAssertEqual(index.nextDue, rebuilt.nextDue)
+      XCTAssertEqual(index.totals[.due], rebuilt.totals[.due])
+    }
   }
 
   @MainActor
-  func testFirstAnswerRetryUndoAndRestart() throws {
+  func testInitialLearningGraduationAndUndo() throws {
     let store = Store(folder: folder)
-    try store.commit(Library(entries: [entry("tide"), entry("shore", group: "B")]))
-    store.scope = .book("Coast")
-    store.query = "tide"
-    store.start()
-    XCTAssertEqual(store.progress("Coast"), StudyProgress(studied: 0, total: 2))
+    try store.commit(Library(entries: [entry("tide")]))
+    store.openBook("Coast")
     store.reveal()
-    try store.answer(.again)
-    XCTAssertEqual(store.progress("Coast", group: "A").studied, 1)
-    XCTAssertEqual(store.progress("Coast").fraction, 0.5)
-    try store.undoAnswer()
-    XCTAssertEqual(store.progress("Coast").studied, 0)
-    XCTAssertEqual(store.progress("Coast", group: "A").studied, 0)
     try store.answer(.good)
-    store.reveal()
-    try store.answer(.again)
-    XCTAssertEqual(store.progress("Coast").studied, 1)
-    XCTAssertEqual(store.current?.card?.reps, 1)
+    XCTAssertEqual(store.bookCounts("Coast"), BookCounts())
     store.reveal()
     try store.answer(.good, at: try XCTUnwrap(store.current?.card?.due))
-    XCTAssertEqual(store.current?.card?.reps, 2)
-    XCTAssertEqual(store.progress("Coast").studied, 1)
-    XCTAssertEqual(store.breakdown("Coast").reviewing, 1)
+    XCTAssertEqual(store.bookCounts("Coast"), BookCounts(mastered: 1, due: 0))
     try store.undoAnswer()
-    XCTAssertEqual(store.breakdown("Coast").learning, 1)
-    let reopened = Store(folder: folder)
-    XCTAssertEqual(reopened.progress("Coast"), StudyProgress(studied: 1, total: 2))
+    XCTAssertEqual(store.bookCounts("Coast"), BookCounts())
+    store.reveal()
+    try store.answer(.good, at: try XCTUnwrap(store.current?.card?.due))
+    XCTAssertEqual(Store(folder: folder).bookCounts("Coast"), BookCounts(mastered: 1, due: 0))
   }
 
   @MainActor
-  func testNotebookAndStructuralChanges() throws {
+  func testDueReviewLapseUndoAndRename() throws {
     let store = Store(folder: folder)
-    let a = entry("tide")
-    let b = entry("tide", book: "Other")
-    try store.commit(Library(entries: [a, b]))
-    store.mark(a.word, 4)
-    store.star(a)
+    var old = entry("tide", group: "B")
+    old.card = Card(
+      due: Date().addingTimeInterval(-60), stability: 5, difficulty: 5, scheduledDays: 3,
+      reps: 3, state: .review, lastReview: Date().addingTimeInterval(-259200))
+    try store.commit(Library(entries: [old, entry("shore"), entry("tide", book: "Other")]))
+    store.scope = .group("Coast", "A")
+    store.query = "shore"
+    let expected = BookCounts(mastered: 1, due: 1)
+    XCTAssertEqual(store.bookCounts("Coast"), expected)
+    store.mark(old.word, 4)
     store.scope = .notebook
     store.start()
     store.reveal()
     try store.answer(.good)
-    XCTAssertEqual(store.progress("Coast").studied, 0)
+    XCTAssertEqual(store.bookCounts("Coast"), expected)
     store.browse()
     store.openBook("Coast")
     store.reveal()
-    try store.answer(.good)
+    try store.answer(.again)
+    XCTAssertEqual(store.bookCounts("Coast"), BookCounts())
+    try store.undoAnswer()
+    XCTAssertEqual(store.bookCounts("Coast"), expected)
     store.browse()
-    XCTAssertEqual(store.progressBook, "Coast")
-    XCTAssertEqual(store.progress("Other").studied, 0)
     try store.renameBook("Coast", to: "Sea")
-    XCTAssertEqual(store.progressBook, "Sea")
-    XCTAssertEqual(store.progress("Sea").studied, 1)
-    XCTAssertEqual(store.progress("Coast").total, 0)
-    try store.put(entry("wave", book: "Sea"))
-    XCTAssertEqual(store.progress("Sea").remaining, 1)
-    store.remove(try XCTUnwrap(store.entry(a.id)))
-    XCTAssertEqual(store.progress("Sea"), StudyProgress(studied: 0, total: 1))
-  }
-
-  func testPercentDoesNotRoundToZeroOrCompletion() {
-    XCTAssertEqual(StudyProgress(studied: 1, total: 10000).percentage, "<0.1%")
-    XCTAssertEqual(StudyProgress(studied: 9999, total: 10000).percentage, ">99.9%")
-    XCTAssertEqual(StudyProgress(studied: 6, total: 1535).fraction, 6.0 / 1535.0, accuracy: 0.00001)
+    XCTAssertEqual(store.bookCounts("Coast"), BookCounts())
+    XCTAssertEqual(Store(folder: folder).bookCounts("Sea"), expected)
+    XCTAssertEqual(store.bookCounts("Other"), BookCounts())
+    store.remove(try XCTUnwrap(store.entry(old.id)))
+    XCTAssertEqual(store.bookCounts("Sea"), BookCounts())
   }
 }
