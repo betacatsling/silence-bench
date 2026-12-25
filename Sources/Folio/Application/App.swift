@@ -30,8 +30,8 @@ private struct FolioWindows: Scene {
           updates.start(store)
         }
         .background(WindowAppearance())
-        // An empty system toolbar covers the in-content controls in full screen.
-        .toolbarVisibility(.hidden, for: .windowToolbar)
+        // Keep the native window controls available without covering the in-content bar.
+        .windowToolbarFullScreenVisibility(.onHover)
         .ignoresSafeArea(.container, edges: .top)
     }
     .defaultSize(width: 1150, height: 740)

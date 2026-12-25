@@ -21,6 +21,7 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
       let shift = hidden && columns == .all ? width : 0
       NavigationSplitView(columnVisibility: $columns) {
         sidebar
+          .toolbar(removing: .sidebarToggle)
           .background(SidebarMotion(shift: shift))
           .onGeometryChange(for: CGFloat.self) {
             $0.size.width

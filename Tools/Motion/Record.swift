@@ -19,6 +19,30 @@ struct QA {
     return win
   }
 
+  // A hidden title bar can still expose enabled AX buttons. Check what
+  // actually receives a click at each button's center, without pressing it.
+  func checkWindowControls() throws {
+    let win = try window()
+    for key in ["AXCloseButton", "AXMinimizeButton", "AXZoomButton"] {
+      guard let element = get(win, key) else { throw Failure("Missing " + key) }
+      let button = element as! AXUIElement
+      var origin = CGPoint.zero
+      var size = CGSize.zero
+      guard get(button, "AXEnabled") as? Bool == true,
+        let position = get(button, "AXPosition"), let bounds = get(button, "AXSize"),
+        AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+        AXValueGetValue(bounds as! AXValue, .cgSize, &size),
+        size.width > 0, size.height > 0
+      else { throw Failure("Unavailable " + key) }
+      var hit: AXUIElement?
+      let x = Float(origin.x + size.width / 2)
+      let y = Float(origin.y + size.height / 2)
+      guard AXUIElementCopyElementAtPosition(root, x, y, &hit) == .success,
+        let hit, CFEqual(hit, button)
+      else { throw Failure("Window control obscured: " + key) }
+    }
+  }
+
   func button(_ item: AXUIElement, _ name: String) -> AXUIElement? {
     if get(item, "AXRole") as? String == "AXButton",
       get(item, "AXTitle") as? String == name || get(item, "AXDescription") as? String == name
@@ -189,10 +213,14 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await pause(350)
     }
     // Refresh the accessibility tree before locating nested hosting views.
+    try qa.checkWindowControls()
     try qa.press("隐藏边栏")
     try await pause(350)
+    try qa.checkWindowControls()
     try qa.press("显示边栏")
     try await pause(500)
+    try qa.checkWindowControls()
+    print("Window controls hit-tested before, during and after sidebar collapse")
     try await capture(qa, out, expectedSize: CGSize(width: width, height: height))
     try qa.press("设置")
     try await pause(750)
