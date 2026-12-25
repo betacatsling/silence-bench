@@ -17,6 +17,14 @@ final class MotionTests: XCTestCase {
     try checkSteps(.selection, distance: (ReadingTabs.width - 6) / 2, maximum: 16)
   }
 
+  @MainActor func testSidebarLimitsDisplacementAcrossTwoRefreshes() throws {
+    // Include the widest draggable sidebar. The reader, search field and
+    // mask all use this same curve, even after an interrupted transition.
+    for distance in [222.0, 350.0] {
+      try checkSteps(.sidebar, distance: distance, maximum: distance * 0.24)
+    }
+  }
+
   @MainActor func testInspectorLimitsNewDisplacementOnReversal() throws {
     try checkSteps(.pane, distance: 465, maximum: 465 * 0.24 + 4, firstFrame: 4.5)
   }
@@ -125,6 +133,68 @@ final class MotionTests: XCTestCase {
     XCTAssertEqual(activeSlides(), 2)
     update(false, x: 921, reduced: true)
     XCTAssertEqual(activeSlides(), 0)
+  }
+
+  @MainActor func testSidebarMovesPaneAndMaskTogetherWithoutAnimatingResize() throws {
+    _ = NSApplication.shared
+    guard let screen = NSScreen.main else { throw XCTSkip("Requires a display") }
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 920, height: 642),
+      styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
+    let root = PaneMotion<Color>.Root(content: .white, values: EnvironmentValues())
+    let host = PaneMotion<Color>.Host(content: root, reveal: true)
+    window.contentView = host
+    func update(hidden: Bool, width: CGFloat = 222, reduced: Bool = false) {
+      host.update(
+        reading: false, inspecting: false, destination: hidden ? 0 : width,
+        revealFrom: hidden ? 308 : 246, reduceMotion: reduced, sidebarHidden: hidden)
+    }
+    let layer = try XCTUnwrap(host.layer)
+    let mask = try XCTUnwrap(layer.mask)
+    func slides(_ layer: CALayer) -> [CAAnimationGroup] {
+      (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CAAnimationGroup }
+    }
+    update(hidden: false)
+    update(hidden: false, width: 230)
+    XCTAssertTrue(slides(layer).isEmpty)
+    update(hidden: true)
+    for (target, delta) in [(layer, 230.0), (mask, -62.0)] {
+      let group = try XCTUnwrap(slides(target).first)
+      XCTAssertEqual(group.duration, Motion.sidebar.duration)
+      XCTAssertEqual(group.preferredFrameRateRange.preferred, Float(screen.maximumFramesPerSecond))
+      let movement = try XCTUnwrap(group.animations?.first as? CABasicAnimation)
+      XCTAssertEqual(movement.fromValue as? Double, delta)
+    }
+    update(hidden: false)
+    XCTAssertEqual(slides(layer).count, 2)
+    XCTAssertEqual(slides(mask).count, 2)
+    update(hidden: true, reduced: true)
+    XCTAssertTrue(slides(layer).isEmpty)
+    XCTAssertTrue(slides(mask).isEmpty)
+    XCTAssertEqual(mask.position.x, 308)
+  }
+
+  @MainActor func testSidebarFadeKeepsLabelsStationaryAndReverses() throws {
+    _ = NSApplication.shared
+    guard let screen = NSScreen.main else { throw XCTSkip("Requires a display") }
+    let layer = CALayer()
+    // Simulate a partially faded button. A reversal replaces the fade,
+    // never stacking an opacity delta on top of a clamped model value.
+    Motion.sidebar.fade(layer, from: 0.35, to: 0, on: screen, animated: true)
+    XCTAssertEqual(layer.opacity, 0)
+    Motion.sidebar.fade(layer, from: 0, to: 1, on: screen, animated: true)
+    XCTAssertEqual(layer.opacity, 1)
+    let keys = try XCTUnwrap(layer.animationKeys())
+    XCTAssertEqual(keys.count, 1)
+    let fade = try XCTUnwrap(layer.animation(forKey: keys[0]) as? CABasicAnimation)
+    XCTAssertEqual(fade.duration, Motion.sidebar.duration)
+    XCTAssertEqual(fade.keyPath, "opacity")
+    XCTAssertFalse(fade.isAdditive)
+    XCTAssertEqual(fade.fromValue as? Float, 0.35)
+    XCTAssertEqual(fade.toValue as? Float, 1)
+    Motion.sidebar.fade(layer, from: 1, to: 0, on: screen, animated: false)
+    XCTAssertEqual(layer.opacity, 0)
+    XCTAssertTrue((layer.animationKeys() ?? []).isEmpty)
   }
 
   @MainActor func testThemeUpdatesWithoutMovingPane() throws {

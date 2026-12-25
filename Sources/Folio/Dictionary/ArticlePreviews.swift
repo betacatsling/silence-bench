@@ -30,8 +30,10 @@ final class ArticlePreviews {
 
   @Observable final class Viewport {
     var style: Style?
+    var prefetchStyle: Style?
   }
   let viewport = Viewport()
+  private var resizeTask: Task<Void, Never>?
   private let images = NSCache<NSArray, Preview>()
   private let renderer = ArticleRenderer()
   private lazy var view = renderer.makeView()
@@ -43,6 +45,32 @@ final class ArticlePreviews {
   init() {
     images.countLimit = 28
     images.totalCostLimit = 48 * 1024 * 1024
+  }
+
+  // Retire stale images immediately. Only restart the visible rows' WebKit
+  // previews once per resize, instead of once per row per window frame.
+  func resize(to style: Style) {
+    guard viewport.style != style else { return }
+    let first = viewport.style == nil
+    viewport.style = style
+    resizeTask?.cancel()
+    queue.removeAll()
+    // A page being rendered at the previous width cannot satisfy the new
+    // request, even when the word is identical. Retire it before deduplicating.
+    if active != nil {
+      advance()
+      view.stopLoading()
+    }
+    if first {
+      viewport.prefetchStyle = style
+      return
+    }
+    viewport.prefetchStyle = nil
+    resizeTask = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(90))
+      guard !Task.isCancelled else { return }
+      self?.viewport.prefetchStyle = style
+    }
   }
 
   func cached(_ page: ArticlePage, dark: Bool) -> Preview? {

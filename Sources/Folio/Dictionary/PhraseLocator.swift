@@ -12,10 +12,17 @@ struct PhraseLocator {
     "yourselves",
   ]
   private let tokens: [String]
+  private let requiredWord: String?
 
   init?(_ term: String) {
     tokens = Self.words(term)
     guard (2...24).contains(tokens.count) else { return nil }
+    // Only the first word inflects. A non-pronoun later in the phrase must
+    // occur literally even when a dictionary uses a different pronoun.
+    requiredWord = tokens.dropFirst().filter {
+      !Self.possessives.contains($0) && !Self.people.contains($0)
+        && !Self.objects.contains($0) && !Self.reflexives.contains($0)
+    }.max { $0.utf8.count < $1.utf8.count }
   }
 
   /// Dictionaries sometimes index a pattern rather than a particular pronoun.
@@ -103,6 +110,9 @@ struct PhraseLocator {
   ]
 
   private func strength(of node: XMLElement) -> Int {
+    if let requiredWord, let text = node.stringValue, !text.normal.contains(requiredWord) {
+      return 0
+    }
     var best = 0
     func visit(_ element: XMLElement, example: Bool) {
       guard best < 3, let tag = element.name, !["script", "style", "link"].contains(tag) else {
@@ -135,9 +145,16 @@ struct PhraseLocator {
       let document = try? XMLDocument(
         data: Data(html.utf8),
         options: [.documentTidyHTML, .nodeLoadExternalEntitiesNever]),
-      let elements = try? document.nodes(forXPath: "//*[@class]") as? [XMLElement]
+      let classes = try? document.nodes(forXPath: "//@class")
     else { return nil }
-    var blocks = elements.filter { !$0.classNames.isDisjoint(with: Self.blocks) }
+    var blocks = classes.compactMap { attribute -> XMLElement? in
+      guard let value = attribute.stringValue,
+        value.split(whereSeparator: \.isWhitespace).contains(where: {
+          Self.blocks.contains(String($0))
+        })
+      else { return nil }
+      return attribute.parent as? XMLElement
+    }
     if blocks.isEmpty {
       // Plain dictionary exports often use a paragraph or a list item per definition.
       blocks =
@@ -147,6 +164,7 @@ struct PhraseLocator {
     var best = 0
     var selected: [XMLElement] = []
     for node in blocks {
+      if Task.isCancelled { return nil }
       let score = strength(of: node)
       guard score > 0, score >= best else { continue }
       if score > best {

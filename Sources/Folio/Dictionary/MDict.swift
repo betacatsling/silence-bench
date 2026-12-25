@@ -46,36 +46,32 @@ extension Reference {
     try fm.moveItem(at: stage, to: dest)
     return (name, count)
   }
-  static func blob(_ sql: String, key: String, url: URL) -> Data? {
-    var db: OpaquePointer?
-    var stmt: OpaquePointer?
-    defer {
-      sqlite3_finalize(stmt)
-      sqlite3_close(db)
-    }
-    guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
-      sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK
-    else { return nil }
-    sqlite3_bind_text(stmt, 1, key.precomposedStringWithCanonicalMapping, -1, transient)
-    guard sqlite3_step(stmt) == SQLITE_ROW, let p = sqlite3_column_blob(stmt, 0) else { return nil }
-    return Data(bytes: p, count: Int(sqlite3_column_bytes(stmt, 0)))
-  }
   static func isMDict(_ url: URL) -> Bool {
-    blob("SELECT value FROM mdict_info WHERE name=?", key: "source", url: url) != nil
+    DictionaryReader(url)?.isMDict == true
   }
   static func resource(_ path: String, in url: URL) -> Data? {
     let key = path.normal.replacingOccurrences(of: "\\", with: "/").trimmingCharacters(
       in: CharacterSet(charactersIn: "/"))
-    return blob("SELECT content FROM resources WHERE path=?", key: key, url: url)
+    return DictionaryReader(url)?.blob("SELECT content FROM resources WHERE path=?", key: key)
   }
   static func article(_ word: String, in url: URL) -> (head: String, html: String)? {
+    DictionaryReader(url)?.article(word)
+  }
+}
+
+extension Reference.DictionaryReader {
+  var isMDict: Bool {
+    blob("SELECT value FROM mdict_info WHERE name=?", key: "source") != nil
+  }
+
+  func article(_ word: String) -> (head: String, html: String)? {
     var term = word.normal
     var seen = Set<String>()
     for _ in 0..<12 {
       guard seen.insert(term).inserted else { return nil }
-      let results = lookup(term, in: url)
+      let results = lookup(term)
       guard let body = results.first else {
-        guard let d = blob("SELECT head FROM related WHERE term=? LIMIT 1", key: term, url: url),
+        guard let d = blob("SELECT head FROM related WHERE term=? LIMIT 1", key: term),
           let next = String(data: d, encoding: .utf8)
         else { return nil }
         term = next

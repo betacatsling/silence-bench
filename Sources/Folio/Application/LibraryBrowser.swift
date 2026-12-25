@@ -5,7 +5,9 @@ import Foundation
 struct LibraryBrowser {
   private(set) var scope: Scope = .all
   private(set) var query = ""
-  private(set) var articleID: UUID?
+  private(set) var articlePoint: ReadingPoint?
+  var articleID: UUID? { articlePoint?.articleID }
+  private(set) var hasReadingSource = false
   private(set) var notebookFilter = 0
   var selection: UUID?
   var notebookSelection: String?
@@ -18,7 +20,7 @@ struct LibraryBrowser {
     guard self.scope != scope || articleID != nil else { return }
     self.scope = scope
     query = ""
-    articleID = nil
+    articlePoint = nil
     notebookFilter = 0
     refresh(in: repository, reset: true)
   }
@@ -34,12 +36,13 @@ struct LibraryBrowser {
   }
 
   mutating func showVocabulary(
-    _ article: ReadingArticle, selected: UUID?,
+    _ article: ReadingArticle, selected: UUID?, from point: ReadingPoint?,
     in repository: LibraryRepository
   ) {
     if scope.book != article.book { scope = .book(article.book) }
-    if articleID != article.id || !query.isEmpty {
-      articleID = article.id
+    let changed = articleID != article.id || !query.isEmpty
+    articlePoint = point?.articleID == article.id ? point : ReadingPoint(articleID: article.id)
+    if changed {
       query = ""
       refresh(in: repository, reset: true)
     }
@@ -47,7 +50,7 @@ struct LibraryBrowser {
   }
 
   mutating func clearArticle(in repository: LibraryRepository) {
-    articleID = nil
+    articlePoint = nil
     refresh(in: repository)
   }
 
@@ -57,7 +60,8 @@ struct LibraryBrowser {
   }
 
   mutating func refresh(in repository: LibraryRepository, reset: Bool = false) {
-    if let articleID, repository.article(articleID)?.book != scope.book { self.articleID = nil }
+    if let articleID, repository.article(articleID)?.book != scope.book { self.articlePoint = nil }
+    hasReadingSource = false
     if scope == .notebook {
       visible = []
       selection = nil
@@ -68,19 +72,28 @@ struct LibraryBrowser {
     } else {
       marked = []
       visible = repository.matching(scope, query: query, articleID: articleID)
+      // The tab strip depends on the filter, never on which row is selected.
+      if let book = scope.book, query.isEmpty {
+        hasReadingSource =
+          repository.reading.hasArticles(in: book)
+          || visible.contains { !$0[Entry.sourcePathKey].isEmpty }
+      }
       if reset || !visible.contains(where: { $0.id == selection }) { selection = visible.first?.id }
     }
   }
 
   mutating func reconcile(in repository: LibraryRepository, renamed: Scope? = nil) {
     if let renamed { scope = renamed }
-    if let book = scope.book, repository.count(scope) == 0,
-      !repository.books.contains(book) || scope != .book(book)
-    {
-      select(.all, in: repository)
-    } else {
-      refresh(in: repository)
+    if let book = scope.book, repository.count(scope) == 0 {
+      guard repository.books.contains(book) else {
+        select(.all, in: repository)
+        return
+      }
+      // Deleting the last card of a chapter does not delete the article.
+      // Keep its filter and any remaining cards from other chapters.
+      scope = .book(book)
     }
+    refresh(in: repository)
   }
 
   mutating func restore(
@@ -89,12 +102,22 @@ struct LibraryBrowser {
   ) {
     scope = saved?.scope ?? fallback
     query = saved?.query ?? ""
-    articleID = saved?.articleID
+    articlePoint = saved?.articleID.map { ReadingPoint(articleID: $0) }
     notebookFilter = scope == .notebook ? saved?.filter ?? 0 : 0
     notebookSelection = saved?.notebookWord
     refresh(in: repository)
     if let last, visible.contains(where: { $0.id == last }) {
       selection = last
+    } else if saved?.active == false, scope.book != nil,
+      let last, let entry = repository.entry(last)
+    {
+      // Browsing can continue after pausing a filtered review. Restore the
+      // newer selection without changing the saved study source or cursor.
+      scope = .book(entry.book)
+      query = ""
+      articlePoint = nil
+      selection = last
+      refresh(in: repository)
     } else if let first = visible.first(where: { $0.starred }) {
       selection = first.id
     }

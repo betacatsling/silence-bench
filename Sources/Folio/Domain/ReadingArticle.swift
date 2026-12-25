@@ -129,19 +129,26 @@ struct ReadingArticle: Identifiable, Codable, Equatable {
     sortMarks()
   }
 
-  func validate(cards: [UUID: String]) throws {
+  func contains(_ range: NSRange) -> Bool {
+    contains(range, length: text.utf16.count)
+  }
+
+  private func contains(_ range: NSRange, length: Int) -> Bool {
+    return range.location >= 0 && range.location < length && range.length > 0
+      && range.length <= length - range.location && Range(range, in: text) != nil
+  }
+
+  func validate(bookForCard: (UUID) -> String?) throws {
     let length = text.utf16.count
-    func valid(_ range: NSRange) -> Bool {
-      range.location >= 0 && range.location < length && range.length > 0
-        && range.length <= length - range.location && Range(range, in: text) != nil
-    }
     guard !book.clean.isEmpty, !title.clean.isEmpty, !text.clean.isEmpty, !path.hasPrefix("/"),
       Set(marks.map(\.id)).count == marks.count,
       marks.allSatisfy({ mark in
-        valid(mark.range) && !mark.word.clean.isEmpty
-          && (mark.entryID.map { cards[$0] == book } ?? false)
+        contains(mark.range, length: length) && !mark.word.clean.isEmpty
+          && (mark.entryID.map { bookForCard($0) == book } ?? false)
       }),
-      styles.allSatisfy({ valid($0.range) && ($0.kind != .image || $0.range.length == 1) })
+      styles.allSatisfy({
+        contains($0.range, length: length) && ($0.kind != .image || $0.range.length == 1)
+      })
     else { throw Problem("Invalid article or highlight: \(title)") }
   }
 }
@@ -154,7 +161,7 @@ extension Library {
     guard Set(reading.map(\.id)).count == reading.count else {
       throw Problem("Duplicate article ID")
     }
-    for article in reading { try article.validate(cards: cards) }
+    for article in reading { try article.validate { cards[$0] } }
   }
 
   mutating func detachMarks(for entry: Entry) {

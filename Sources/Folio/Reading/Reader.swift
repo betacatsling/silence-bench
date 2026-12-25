@@ -7,10 +7,9 @@ struct Reader<Words: View, Detail: View>: View {
   let article: ReadingArticle?
   // Retain the last location only while browsing that article's vocabulary.
   // Resolve its ID in the current library so edits and removals stay visible.
-  @LocalState private var previous: ReadingPoint?
   private var displayed: ReadingArticle? {
     if let article { return article }
-    guard let id = store.vocabularyArticle, previous?.articleID == id else { return nil }
+    guard let id = store.vocabularyArticle else { return nil }
     return store.article(id)
   }
   let sidebarHidden: Bool
@@ -31,7 +30,7 @@ struct Reader<Words: View, Detail: View>: View {
   private var selected: ReadingMark? {
     guard let article = displayed else { return nil }
     if let picked, pickedArticle == article.id { return picked }
-    let active = store.reading ?? previous
+    let active = store.reading ?? store.vocabularyPoint
     return article.marks.first { $0.id == active?.markID } ?? article.marks.first
   }
 
@@ -57,7 +56,9 @@ struct Reader<Words: View, Detail: View>: View {
       if let displayed, let mark {
         WordInspector(
           article: displayed, mark: mark,
-          goBack: { jump = ReadingJump(range: mark.range, indicate: true) },
+          goBack: {
+            jump = ReadingJump(articleID: displayed.id, range: mark.range, indicate: true)
+          },
           finish: { picked = nil }
         ).id(mark.id)
       }
@@ -65,22 +66,21 @@ struct Reader<Words: View, Detail: View>: View {
     .overlay(alignment: .topLeading) {
       if article != nil || showsTabs {
         let left = inset + leading
-        ReadingTabs(reading: article != nil) {
-          if let article {
-            store.showVocabulary(article, selected: selected?.entryID)
-          } else if let book = store.scope.book {
-            store.showReader(book)
+        PaneMotion(reading: false, destination: left) {
+          ReadingTabs(reading: article != nil) {
+            if let article {
+              store.showVocabulary(article, selected: selected?.entryID)
+            } else if let book = store.scope.book {
+              store.showReader(book)
+            }
           }
+          .disabled(article == nil && store.importingBook)
         }
-        .disabled(article == nil && store.importingBook)
         .frame(width: ReadingTabs.width, height: ControlMetrics.barHeight)
         .offset(x: left)
       }
     }
     .ignoresSafeArea(.container, edges: .top)
-    .onChange(of: store.reading, initial: true) { _, point in
-      if let point { previous = point }
-    }
     .onChange(of: article?.id, initial: true) { _, _ in focusArticle() }
   }
 
@@ -94,11 +94,13 @@ struct Reader<Words: View, Detail: View>: View {
       return
     }
     if let id = store.reading?.markID, let mark = article.marks.first(where: { $0.id == id }) {
-      jump = ReadingJump(range: mark.range)
+      jump = ReadingJump(articleID: article.id, range: mark.range)
       inspector = true
     } else if let range = store.reading?.selection {
-      select(range)
-      jump = ReadingJump(range: range)
+      pickedArticle = article.id
+      picked = ReadingMark(range: range, word: article.string(range))
+      inspector = true
+      jump = ReadingJump(articleID: article.id, range: range)
     }
   }
 
@@ -143,7 +145,7 @@ struct Reader<Words: View, Detail: View>: View {
               Section(L("跳到场景", "Go to section")) {
                 ForEach(sections, id: \.range.location) { section in
                   Button(article.string(section.range)) {
-                    jump = ReadingJump(range: section.range, indicate: true)
+                    jump = ReadingJump(articleID: article.id, range: section.range, indicate: true)
                   }
                 }
               }

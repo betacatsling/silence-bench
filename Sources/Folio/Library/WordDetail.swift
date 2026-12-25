@@ -6,7 +6,6 @@ struct WordDetail<Content: View>: View {
   enum Layout { case standard, inspector }
 
   @Environment(\.wordColumns) private var columns
-  @Environment(\.wordTextOffset) private var offset
   let word: String
   var layout: Layout = .standard
   var showsHeadword = true
@@ -21,7 +20,6 @@ struct WordDetail<Content: View>: View {
       document
     }
     .environment(\.textColumnWidth, measure)
-    .offset(x: offset)
   }
 
   private var document: some View {
@@ -32,7 +30,10 @@ struct WordDetail<Content: View>: View {
         VStack(alignment: .leading, spacing: 24) {
           content
           Divider()
-          ReferencePane(word: word, scroll: proxy, showsHeadword: showsHeadword).id(word)
+          ReferencePane(
+            word: word, scroll: proxy, showsHeadword: showsHeadword,
+            usesPreview: layout == .standard
+          ).id(word)
         }
         .frame(maxWidth: contentWidth, alignment: .leading)
         .padding(.horizontal, padding)

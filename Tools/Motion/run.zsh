@@ -36,7 +36,7 @@ fi
 ditto ".build/Silence Bench.app" "$dest"
 plutil -replace CFBundleIdentifier -string "local.SilenceBench.Motion.${home:t}.FolioQA" "$dest/Contents/Info.plist"
 codesign --force --sign - "$dest"
-CFFIXED_USER_HOME="$home" "$dest/Contents/MacOS/Folio" -SUEnableAutomaticChecks NO -uiLanguage zh -wordListWidth 246 -appearance "$appearance" -benchTheme "$theme" "${backgroundArgs[@]}" > "$out/app.log" 2>&1 &
+FOLIO_TEST_WINDOW="$width,$height,$screen" CFFIXED_USER_HOME="$home" "$dest/Contents/MacOS/Folio" -SUEnableAutomaticChecks NO -uiLanguage zh -wordListWidth 246 -appearance "$appearance" -benchTheme "$theme" "${backgroundArgs[@]}" > "$out/app.log" 2>&1 &
 pid=$!
 cleanup_motion_test() {
   kill -TERM "$pid" 2>/dev/null || true

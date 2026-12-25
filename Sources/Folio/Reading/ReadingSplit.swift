@@ -14,7 +14,12 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
   @ViewBuilder let text: TextPane
   @ViewBuilder let inspector: Inspector
 
+  // Keep the hidden documents mounted at the size they had when covered.
+  // Resizing the window should only reflow the visible mode.
+  @LocalState private var covered: CoveredColumns?
+
   @AppStorage("wordListWidth") private var listWidth = 246.0
+  @AppStorage("wordListWidthWithoutSidebar") private var hiddenListWidth: Double?
   @GestureState private var drag: CGFloat = 0
 
   var body: some View {
@@ -25,35 +30,57 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
       let progress = expandedWidth > 0 ? inset / expandedWidth : 0
       let columns = SidebarColumns(window: geo.size.width, sidebar: expandedWidth)
       let range = sidebarHidden ? columns.hidden : columns.shown
-      let base = range.clamped(listWidth)
-      let list = columns.listWidth(preferred: listWidth, drag: drag, progress: progress)
+      let list = columns.listWidth(
+        preferred: listWidth, whenHidden: hiddenListWidth ?? listWidth, drag: drag,
+        progress: progress)
       let side = columns.inspectorWidth(progress: progress)
       let layout = ColumnLayout(
         window: geo.size.width, sidebar: expandedWidth,
-        preferredList: listWidth + drag)
+        preferredList: sidebarHidden ? listWidth : list)
       let bodyWidth = inspecting ? max(0, width - side - 1) : width
       let split = reading ? bodyWidth : list
       let detailWidth = max(0, width - list - 1)
-      let gap = layout.wordInsetDifference(detailWidth: detailWidth, inspectorWidth: side)
+      let wordPosition = layout.wordPosition(
+        detailWidth: detailWidth, inspectorWidth: side, reading: reading, wasReading: covered?.reading)
+
+      let current = CoveredColumns(
+        reading: reading, height: geo.size.height, body: bodyWidth, detail: detailWidth,
+        inspector: side, layout: layout)
+      let parked = covered.flatMap { $0.reading == reading ? $0 : nil } ?? current
+      let page = reading ? parked : current
+      let reader = reading ? current : parked
 
       ZStack(alignment: .leading) {
-        words
-          .frame(width: list, height: geo.size.height)
-          .background {
-            PanePaper(width: geo.size.width, x: inset, list: true)
+        // The list's trailing edge and the detail divider move together.
+        // Limit layout updates to the changing width inside that moving layer.
+        PaneMotion(reading: false, destination: inset, revealFrom: 0) {
+          let canvas = max(columns.shown.upperBound, columns.hidden.upperBound)
+          PaneMotion(reading: false, destination: list) {
+            words
+              .environment(\.columnWidth, list)
+              .modifier(ListMeasure(
+                width: list, leading: ReadingTabs.leadingInset(sidebarHidden: sidebarHidden)))
+              .animation(Motion.sidebar.animation(reduced: reduceMotion), value: sidebarHidden)
+              .frame(width: canvas, height: page.height, alignment: .trailing)
           }
-          .offset(x: inset)
-          .allowsHitTesting(!reading)
-          .accessibilityHidden(reading)
+          .frame(width: canvas, height: page.height)
+          .offset(x: list - canvas)
+          .frame(width: geo.size.width, alignment: .leading)
+          .background { PanePaper(width: geo.size.width, x: inset, list: true) }
+        }
+        .frame(width: geo.size.width, height: geo.size.height)
+        .offset(x: inset)
+        .allowsHitTesting(!reading)
+        .accessibilityHidden(reading)
 
         PaneMotion(
           reading: reading, destination: inset,
           revealFrom: reading ? 0 : list
         ) {
-          text.environment(\.columnWidth, bodyWidth)
+          text.environment(\.columnWidth, reader.body)
             .environment(\.readingColumn, inspecting)
-            .environment(\.textColumnWidth, layout.article)
-            .frame(width: bodyWidth, height: geo.size.height)
+            .environment(\.textColumnWidth, reader.layout.article)
+            .frame(width: reader.body, height: reader.height)
             .frame(width: geo.size.width, alignment: .leading)
             .background { PanePaper(width: geo.size.width, x: inset) }
         }
@@ -68,21 +95,19 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
         ) {
           ZStack(alignment: .leading) {
             detail
-              .frame(width: detailWidth, height: geo.size.height)
+              .environment(\.wordColumns, page.layout)
+              .frame(width: page.detail, height: page.height)
               .paneVisible(!reading)
             inspector
-              .frame(width: side, height: geo.size.height)
+              .environment(\.wordColumns, reader.layout)
+              .frame(width: reader.inspector, height: reader.height)
               // Keep the outgoing inspector visible until its layer clears the window.
               .paneVisible(reading, interactive: inspecting)
           }
-          // Both documents stay mounted after returning from an article.
-          // Publish one layout so each document always uses its own measure.
-          .environment(\.wordColumns, layout)
-          .modifier(WordTextPosition(inset: reading ? 0 : gap))
-          .animation(Motion.pane.animation(reduced: reduceMotion), value: reading)
+          .environment(\.wordTextPosition, wordPosition)
           .environment(\.columnWidth, max(0, width - split - 1))
           .environment(\.readingColumn, reading)
-          .frame(width: width, height: geo.size.height, alignment: .leading)
+          .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
           .background {
             PanePaper(
               width: geo.size.width, x: inset + split,
@@ -92,7 +117,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
             Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
           }
         }
-        .frame(width: width, height: geo.size.height)
+        .frame(width: geo.size.width, height: geo.size.height)
         .offset(x: inset + split)
 
         if !reading {
@@ -102,7 +127,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
               DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .updating($drag) { value, state, _ in state = value.translation.width }
                 .onEnded { value in
-                  listWidth = range.clamped(base + value.translation.width)
+                  resizeList(by: value.translation.width, in: range)
                 }
             )
             .onHover { inside in
@@ -111,7 +136,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
             .accessibilityLabel(L("词汇栏宽度", "Word list width"))
             .accessibilityAdjustableAction { direction in
               let delta = direction == .increment ? 12.0 : -12.0
-              listWidth = range.clamped(base + delta)
+              resizeList(by: delta, in: range)
             }
             .offset(x: inset + split - 4)
             .transition(.identity)
@@ -119,7 +144,25 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
       }
       .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
       .clipped()
+      .onChange(of: reading, initial: true) { covered = current }
     }
+  }
+
+  // The window buttons impose a different minimum when the sidebar is
+  // hidden. Drag from the actual divider, and never write a temporary clamp
+  // back to the other layout (or to a wider window after an ineffective drag).
+  private func resizeList(by delta: CGFloat, in range: ClosedRange<CGFloat>) {
+    let preference = sidebarHidden ? hiddenListWidth ?? listWidth : listWidth
+    let start = range.clamped(preference)
+    let end = range.resized(preference, by: delta)
+    guard start != end else { return }
+    if sidebarHidden { hiddenListWidth = end } else { listWidth = end }
+  }
+
+  private struct CoveredColumns {
+    let reading: Bool
+    let height, body, detail, inspector: CGFloat
+    let layout: ColumnLayout
   }
 }
 
@@ -129,20 +172,23 @@ struct SidebarColumns {
   private let shownInspector: CGFloat
   private let hiddenInspector: CGFloat
 
+  static func listRange(_ available: CGFloat, hidden: Bool) -> ClosedRange<CGFloat> {
+    let minimum = ReadingTabs.minimumListWidth(sidebarHidden: hidden)
+    return minimum...max(minimum, min(380, available - 350))
+  }
+
   init(window: CGFloat, sidebar: CGFloat) {
-    func range(_ available: CGFloat, hidden: Bool) -> ClosedRange<CGFloat> {
-      let minimum = ReadingTabs.minimumListWidth(sidebarHidden: hidden)
-      return minimum...max(minimum, min(380, available - 350))
-    }
-    shown = range(window - sidebar, hidden: false)
-    hidden = range(window, hidden: true)
+    shown = Self.listRange(window - sidebar, hidden: false)
+    hidden = Self.listRange(window, hidden: true)
     shownInspector = ColumnLayout.inspector(width: window - sidebar, sidebarHidden: false)
     hiddenInspector = ColumnLayout.inspector(width: window, sidebarHidden: true)
   }
 
-  func listWidth(preferred: CGFloat, drag: CGFloat, progress: CGFloat) -> CGFloat {
-    let start = hidden.clamped(hidden.clamped(preferred) + drag)
-    let end = shown.clamped(shown.clamped(preferred) + drag)
+  func listWidth(
+    preferred: CGFloat, whenHidden: CGFloat? = nil, drag: CGFloat, progress: CGFloat
+  ) -> CGFloat {
+    let start = hidden.resized(whenHidden ?? preferred, by: drag)
+    let end = shown.resized(preferred, by: drag)
     return start + (end - start) * progress
   }
 
@@ -152,13 +198,13 @@ struct SidebarColumns {
 }
 
 extension ClosedRange where Bound == CGFloat {
-  fileprivate func clamped(_ value: CGFloat) -> CGFloat {
+  func resized(_ preferred: CGFloat, by delta: CGFloat) -> CGFloat {
+    clamped(clamped(preferred) + delta)
+  }
+
+  func clamped(_ value: CGFloat) -> CGFloat {
     Swift.min(upperBound, Swift.max(lowerBound, value))
   }
-}
-
-extension EnvironmentValues {
-  @Entry var listHeadingInset: CGFloat = ControlMetrics.inset
 }
 
 extension View {
@@ -187,14 +233,8 @@ private struct PanePaper: View {
   var body: some View {
     if strength > 0, contrast != .increased, custom != nil || theme.artwork != nil {
       GeometryReader { size in
-        Group {
-          if list {
-            BenchPaper(list: true)
-          } else {
-            PaneMotion(reading: reading, inspecting: inspecting, destination: -x) {
-              BenchPaper(list: false)
-            }
-          }
+        PaneMotion(reading: reading, inspecting: inspecting, destination: -x) {
+          BenchPaper(list: list)
         }
         .frame(width: width, height: size.size.height)
         .offset(x: -x)
@@ -203,5 +243,21 @@ private struct PanePaper: View {
     } else {
       BenchPaper(list: list)
     }
+  }
+}
+
+private struct ListMeasure: ViewModifier, Animatable {
+  var width: CGFloat
+  var leading: CGFloat
+
+  nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+    get { AnimatablePair(width, leading) }
+    set { width = newValue.first; leading = newValue.second }
+  }
+
+  func body(content: Content) -> some View {
+    content.environment(\.listHeadingInset, leading)
+      .frame(width: width)
+      .transaction { $0.animation = nil }
   }
 }

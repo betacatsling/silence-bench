@@ -4,6 +4,7 @@ import ScreenCaptureKit
 // Only drive the disposable process launched by check-motion.zsh.
 struct QA {
   let app: NSRunningApplication
+  var recordingWindow: AXUIElement?
   var root: AXUIElement { AXUIElementCreateApplication(app.processIdentifier) }
 
   func get(_ item: AXUIElement, _ name: String) -> AnyObject? {
@@ -13,6 +14,7 @@ struct QA {
   }
 
   func window() throws -> AXUIElement {
+    if let recordingWindow { return recordingWindow }
     guard let win = (get(root, "AXWindows") as? [AXUIElement])?.first else {
       throw Failure("Missing QA window")
     }
@@ -95,23 +97,6 @@ struct QA {
       event.postToPid(app.processIdentifier)
     }
   }
-
-  func resize(_ width: Int, _ height: Int, screen: NSScreen) throws {
-    let win = try window()
-    var size = CGSize(width: width, height: height)
-    let rect = screen.visibleFrame
-    var origin = CGPoint(
-      x: rect.midX - size.width / 2,
-      y: NSScreen.screens[0].frame.maxY - rect.midY - size.height / 2)
-    for (key, value) in [
-      ("AXPosition", AXValueCreate(.cgPoint, &origin)!),
-      ("AXSize", AXValueCreate(.cgSize, &size)!),
-    ] {
-      guard AXUIElementSetAttributeValue(win, key as CFString, value) == .success else {
-        throw Failure("Could not resize QA window")
-      }
-    }
-  }
 }
 
 struct Failure: Error, CustomStringConvertible {
@@ -178,8 +163,8 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
           activated = app.activate(options: [.activateAllWindows])
         }
         let qa = QA(app: app)
-        if (try? qa.window()) != nil {
-          target = qa
+        if let main = try? qa.window() {
+          target = QA(app: app, recordingWindow: main)
           break
         }
       }
@@ -191,27 +176,7 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     let out = URL(fileURLWithPath: args[5], isDirectory: true)
     // Resizing or toggling the sidebar can correct a stale launch appearance.
     // Check the untouched window first, including the embedded vocabulary list.
-    try await checkLaunch(qa, out)
-    // AppKit may finish changing display scale after the first size request.
-    for _ in 0..<3 {
-      if (try? qa.window()) == nil {
-        qa.app.activate(options: [.activateAllWindows])
-        try await pause(350)
-      }
-      try qa.resize(width, height, screen: screen)
-      try await pause(450)
-      var actual = CGSize.zero
-      if let size = qa.get(try qa.window(), "AXSize"),
-        AXValueGetValue(size as! AXValue, .cgSize, &actual),
-        abs(actual.width - CGFloat(width)) <= 1, abs(actual.height - CGFloat(height)) <= 1
-      {
-        break
-      }
-    }
-    if (try? qa.window()) == nil {
-      qa.app.activate(options: [.activateAllWindows])
-      try await pause(350)
-    }
+    try await checkLaunch(qa, out, size: CGSize(width: width, height: height), screen: screen)
     // Refresh the accessibility tree before locating nested hosting views.
     try qa.checkWindowControls()
     try qa.press("隐藏边栏")
@@ -222,9 +187,23 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     try qa.checkWindowControls()
     print("Window controls hit-tested before, during and after sidebar collapse")
     try await capture(qa, out, expectedSize: CGSize(width: width, height: height))
+    if !qa.app.isActive { qa.app.activate(options: [.activateAllWindows]) }
     try qa.press("设置")
-    try await pause(750)
-    try await capture(qa, out, expectedSize: nil)
+    // AXWindows can be empty during a Space change, or still list the main
+    // window first. Wait for the same settings window that we will record.
+    for _ in 0..<60 {
+      try await pause(100)
+      for window in qa.get(qa.root, "AXWindows") as? [AXUIElement] ?? [] {
+        var size = CGSize.zero
+        guard let value = qa.get(window, "AXSize"),
+          AXValueGetValue(value as! AXValue, .cgSize, &size), size.width == 500
+        else { continue }
+        try await pause(500)
+        try await capture(QA(app: qa.app, recordingWindow: window), out, expectedSize: nil)
+        return
+      }
+    }
+    throw Failure("Settings window did not become ready")
   }
 
   static func recordingWindow(_ qa: QA, settings: Bool) async throws -> SCWindow {
@@ -239,8 +218,13 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     return window
   }
 
-  static func checkLaunch(_ qa: QA, _ dir: URL) async throws {
+  static func checkLaunch(_ qa: QA, _ dir: URL, size: CGSize, screen: NSScreen) async throws {
     let window = try await recordingWindow(qa, settings: false)
+    let center = CGPoint(
+      x: window.frame.midX, y: NSScreen.screens[0].frame.maxY - window.frame.midY)
+    guard screen.frame.contains(center), window.frame.size == size else {
+      throw Failure("Expected launch at \(size) on \(screen.localizedName), got \(window.frame)")
+    }
     let config = SCStreamConfiguration()
     config.width = Int(window.frame.width)
     config.height = Int(window.frame.height)
@@ -280,6 +264,9 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     let config = SCStreamConfiguration()
     config.width = Int(window.frame.width)
     config.height = Int(window.frame.height)
+    // Absorb brief encoder stalls without dropping a display update
+    // when the capture clock and display clock drift apart.
+    config.queueDepth = 6
     config.minimumFrameInterval = .zero
     config.ignoreShadowsSingleWindow = true
     config.showsCursor = false

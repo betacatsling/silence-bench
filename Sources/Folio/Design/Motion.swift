@@ -18,8 +18,9 @@ enum Motion {
   private var curve: (x1: Double, y1: Double, x2: Double, y2: Double) {
     switch self {
     case .selection: (1.0 / 3, 0.16, 2.0 / 3, 1)
-    // Reveal most of the column in the first half, then settle without bouncing.
-    case .sidebar: (0.22, 0, 0.12, 1)
+    // Distribute the reveal over the same 200 ms. Even if one 60 Hz
+    // refresh is missed, the divider travels less than 24% of its path.
+    case .sidebar: (0.16, 0, 0.60, 1)
     // A pane and its counter-moving toolbar must use exactly the same
     // easing, even if only one still has a prior animation attached.
     // Limit the initial contribution of a new slide to under 4.5 points
@@ -32,8 +33,7 @@ enum Motion {
   func animation(reduced: Bool) -> Animation? {
     guard !reduced else { return nil }
     let c = curve
-    let timing = Animation.timingCurve(c.x1, c.y1, c.x2, c.y2, duration: duration)
-    return self == .sidebar ? Animation(SidebarAnimation(timing: timing)) : timing
+    return .timingCurve(c.x1, c.y1, c.x2, c.y2, duration: duration)
   }
 }
 
@@ -70,44 +70,47 @@ extension Motion {
     // The model layer already has the final position. Hold the additive
     // starting offset until the compositor starts the first animation frame.
     group.fillMode = .backwards
-    group.duration = duration
-    let c = curve
     // An interrupted slide is still contributing velocity. Start the
     // additional displacement at rest to avoid a one-frame counterstep.
     let inFlight = layer.animationKeys()?.contains { $0.hasPrefix(prefix) } == true
-    group.timingFunction = CAMediaTimingFunction(
-      controlPoints: Float(c.x1), inFlight ? 0 : Float(c.y1), Float(c.x2), Float(c.y2))
-    let rate = Float(screen.maximumFramesPerSecond)
-    if rate > 0 {
-      group.preferredFrameRateRange = CAFrameRateRange(
-        minimum: rate, maximum: rate, preferred: rate)
-    }
+    configure(group, on: screen, interrupted: inFlight)
     layer.add(group, forKey: prefix + UUID().uuidString)
   }
-}
 
-/// A focused field can delay layout while AppKit updates its field editor.
-/// Keep the reveal continuous even if the next sample is already at the end
-/// of the timing curve. Each reversal has its own SwiftUI animation state.
-private struct SidebarAnimation: CustomAnimation {
-  let timing: Animation
-
-  private enum Progress: AnimationStateKey {
-    static let defaultValue = 0.0
+  /// Opacity is bounded. Adding two overlapping fades can clamp one of the
+  /// intermediate values to zero and flash the sidebar off during reversal.
+  /// Replace the fade from the value actually on screen, keeping slides intact.
+  @MainActor func fade(
+    _ layer: CALayer, from previous: CGFloat, to destination: CGFloat,
+    on screen: NSScreen?, animated: Bool
+  ) {
+    let key = "bench.fade.opacity"
+    let old = layer.animation(forKey: key) as? CABasicAnimation
+    let start = old == nil ? Float(previous)
+      : layer.presentation()?.opacity ?? (old?.fromValue as? Float) ?? Float(previous)
+    let end = Float(destination)
+    layer.opacity = end
+    guard animated, let screen, start != end else {
+      layer.removeAnimation(forKey: key)
+      return
+    }
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.fromValue = start
+    fade.toValue = end
+    fade.fillMode = .backwards
+    configure(fade, on: screen, interrupted: old != nil)
+    layer.add(fade, forKey: key)
   }
 
-  func animate<V: VectorArithmetic>(
-    value: V, time: TimeInterval, context: inout AnimationContext<V>
-  ) -> V? {
-    let target = timing.animate(value: value, time: time, context: &context)
-    let distance = value.magnitudeSquared
-    guard distance > 0 else { return nil }
-    let fraction = target.map { sqrt($0.magnitudeSquared / distance) } ?? 1
-    // On a 60 Hz display two layout updates can land in one refresh during
-    // a reversal. Keep their combined travel below a quarter of the column.
-    let next = min(fraction, context.state[Progress.self] + 0.115)
-    context.state[Progress.self] = next
-    guard next < 1 else { return nil }
-    return value.scaled(by: next)
+  @MainActor private func configure(_ animation: CAAnimation, on screen: NSScreen, interrupted: Bool) {
+    let c = curve
+    animation.duration = duration
+    animation.timingFunction = CAMediaTimingFunction(
+      controlPoints: Float(c.x1), interrupted ? 0 : Float(c.y1), Float(c.x2), Float(c.y2))
+    let rate = Float(screen.maximumFramesPerSecond)
+    if rate > 0 {
+      animation.preferredFrameRateRange = CAFrameRateRange(
+        minimum: rate, maximum: rate, preferred: rate)
+    }
   }
 }

@@ -72,7 +72,7 @@ struct Session: View {
       LabeledAction(symbol: "chevron.left", title: L("资料库", "Library")) {
         store.browse()
       }.help(ShortcutAction.library.title)
-      if !store.revealed, let point = store.origins(entry).first {
+      if !store.revealed, let point = store.preferredOrigin(entry) {
         LabeledAction(symbol: "text.viewfinder", title: L("回到原句", "Show in article"), role: .accent)
         {
           store.openReading(point)

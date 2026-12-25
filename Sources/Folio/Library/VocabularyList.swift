@@ -2,10 +2,21 @@ import SwiftUI
 
 struct VocabularyList: View {
   @EnvironmentObject private var store: Store
+  @LocalState private var selectedInList: UUID?
+
+  private var selection: Binding<UUID?> {
+    Binding(
+      get: { store.selection },
+      set: { id in
+        guard id != store.selection else { return }
+        selectedInList = id
+        store.selection = id
+      })
+  }
 
   var body: some View {
     ScrollViewReader { proxy in
-      List(store.visible, selection: $store.selection) { entry in
+      List(store.visible, selection: selection) { entry in
         let stars = store.library.personalStars(entry.word)
         WordListRow(word: entry.word) {
           if entry.due(store.now) { Circle().fill(.green).frame(width: 7, height: 7) }
@@ -32,10 +43,17 @@ struct VocabularyList: View {
         }
       }
       .listStyle(.inset).scrollContentBackground(.hidden)
-      .task(id: store.selection) {
-        // Let NSTableView finish its selection delegate before scrolling.
+      // AppKit also uses this as the estimate for offscreen rows. A smaller
+      // estimate changes the document height mid-bounce and resets the clip.
+      .environment(\.defaultMinListRowHeight, 60)
+      .task(id: store.selection) { [id = store.selection] in
+        // Clicks and arrow keys already scroll the native list. Only reveal
+        // selections restored or requested from outside the list.
+        let local = selectedInList
+        selectedInList = nil
+        guard let id, id != local else { return }
         await Task.yield()
-        if !Task.isCancelled, let id = store.selection { proxy.scrollTo(id) }
+        if !Task.isCancelled, id == store.selection { proxy.scrollTo(id) }
       }
       // Keep a stable list while typing. Switching between filtered results and
       // the full collection must not insert rows into the outgoing native list.

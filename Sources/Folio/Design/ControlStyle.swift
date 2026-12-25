@@ -156,10 +156,11 @@ struct SearchControl: View {
   @Binding var query: String
   var focused: FocusState<Bool>.Binding
   var alwaysShowClear = false
+  var targetWidth: CGFloat?
   let clear: () -> Void
   let close: () -> Void
 
-  var body: some View {
+  private var input: some View {
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
       TextField(prompt, text: $query).textFieldStyle(.plain)
@@ -171,13 +172,27 @@ struct SearchControl: View {
           focused.wrappedValue = true
         }
         .onExitCommand(perform: close)
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 6) {
+      if let width = targetWidth {
+        // Pin the editor to the leading edge while the clear button follows
+        // the trailing divider. Only the glass needs the intermediate width.
+        PaneMotion(reading: false, destination: -width) { input }
+      } else {
+        input
+      }
       if alwaysShowClear || !query.isEmpty {
         Button(action: clear) {
           Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
         }.buttonStyle(.plain).accessibilityLabel(L("清除搜索", "Clear search"))
       }
     }
-    .padding(.horizontal, 10).frame(height: ControlMetrics.height)
+    .padding(.horizontal, 10)
+    .frame(width: targetWidth, height: ControlMetrics.height)
+    .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
     .controlSurface(interactive: false)
   }
 }

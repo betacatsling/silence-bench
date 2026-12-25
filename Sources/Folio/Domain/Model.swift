@@ -3,7 +3,11 @@ import Foundation
 
 extension String {
   var clean: String { trimmingCharacters(in: .whitespacesAndNewlines) }
-  var normal: String { clean.lowercased().replacingOccurrences(of: "’", with: "'") }
+  var normal: String {
+    let folded = clean.lowercased()
+    guard !folded.utf8.allSatisfy({ $0 < 128 }) else { return folded }
+    return folded.replacingOccurrences(of: "’", with: "'")
+  }
 }
 struct Entry: Codable, Identifiable, Equatable {
   // A Markdown extension column, kept outside the ordered CSV schema.
@@ -21,10 +25,14 @@ struct Entry: Codable, Identifiable, Equatable {
     set { data[key] = newValue.isEmpty ? nil : newValue }
   }
   var word: String { self[.word] }
-  var starred: Bool { ["1", "true", "★", "是", "yes", "⭐"].contains(self[.star].normal) }
+  var starred: Bool {
+    guard let value = data[.star] else { return false }
+    return ["1", "true", "★", "是", "yes", "⭐"].contains(value.normal)
+  }
   var key: [String] { [book, self[.group], word.normal, self[.scene]] }
   var extra: [String] { data.keys.filter { EntryField(rawValue: $0) == nil }.sorted() }
-  var searchable: String { data.values.joined(separator: " ") }
+  // Do not let the iteration order of dictionary fields manufacture a phrase.
+  var searchable: String { data.values.joined(separator: "\u{0}") }
   func due(_ date: Date) -> Bool { card.map { $0.due <= date } ?? false }
 }
 struct Problem: LocalizedError {

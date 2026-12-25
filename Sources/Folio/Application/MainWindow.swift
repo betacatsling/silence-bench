@@ -6,14 +6,8 @@ struct MainWindow: View {
   @LocalState private var sidebarHidden = false
   @LocalState private var disclosure = SidebarDisclosure()
 
-  private var showsTabs: Bool {
-    guard !searching, store.query.isEmpty, let book = store.scope.book else { return false }
-    return store.hasArticles(in: book)
-      || store.visible.contains { !$0[Entry.sourcePathKey].isEmpty }
-  }
-
   var body: some View {
-    let tabs = showsTabs
+    let tabs = !searching && store.hasReadingSource
     Group {
       if store.isShowingStudy {
         Session().id(store.runID)
@@ -63,8 +57,22 @@ struct MainWindow: View {
   /// unrelated documents in a multi-file drop.
   nonisolated static func importSource(for urls: [URL]) -> URL? {
     if urls.count == 1 { return urls.first }
-    guard urls.allSatisfy({ ["mdx", "mdd"].contains($0.pathExtension.lowercased()) })
+    let dictionaries = urls.filter { $0.pathExtension.lowercased() == "mdx" }
+    guard dictionaries.count <= 1, let source = dictionaries.first ?? urls.first else { return nil }
+    let folder = source.deletingLastPathComponent().standardizedFileURL
+    let stem = source.deletingPathExtension().lastPathComponent
+    let base =
+      dictionaries.isEmpty
+      ? stem.replacingOccurrences(of: #"\.\d+$"#, with: "", options: .regularExpression) : stem
+    let pattern = "^" + NSRegularExpression.escapedPattern(for: base) + #"(?:\.\d+)?\.mdd$"#
+    guard
+      urls.allSatisfy({ url in
+        url == dictionaries.first
+          || (url.deletingLastPathComponent().standardizedFileURL == folder
+            && url.lastPathComponent.range(
+              of: pattern, options: [.regularExpression, .caseInsensitive]) != nil)
+      })
     else { return nil }
-    return urls.first { $0.pathExtension.lowercased() == "mdx" } ?? urls.first
+    return source
   }
 }

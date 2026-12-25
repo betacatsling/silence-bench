@@ -91,6 +91,12 @@ final class LibraryDatabase {
     }
   }
 
+  func insert(_ entry: Entry) throws {
+    try statement("INSERT INTO entries VALUES(?1, ?2)") {
+      try write($0, key: entry.id.uuidString, value: entry)
+    }
+  }
+
   func update(_ entry: Entry) throws {
     try statement("UPDATE entries SET content=?2 WHERE id=?1") {
       try write($0, key: entry.id.uuidString, value: entry)
@@ -136,11 +142,7 @@ final class LibraryDatabase {
 
   func save(_ article: ReadingArticle, adding card: Entry? = nil) throws {
     try transaction {
-      if let card {
-        try statement("INSERT INTO entries VALUES(?1, ?2)") {
-          try write($0, key: card.id.uuidString, value: card)
-        }
-      }
+      if let card { try insert(card) }
       try statement("UPDATE articles SET content=?2 WHERE id=?1") {
         try write($0, key: article.id.uuidString, value: article)
         guard sqlite3_changes(db) == 1 else { throw Problem("Article is missing") }

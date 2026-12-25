@@ -68,6 +68,8 @@ final class Store: NSObject, ObservableObject {
 
   var scope: Scope { browser.scope }
   var vocabularyArticle: UUID? { browser.articleID }
+  var vocabularyPoint: ReadingPoint? { browser.articlePoint }
+  var hasReadingSource: Bool { browser.hasReadingSource }
   var visible: [Entry] { browser.visible }
   var marked: [NotebookWord] { browser.marked }
   var query: String {
@@ -79,11 +81,19 @@ final class Store: NSObject, ObservableObject {
   }
   var selection: UUID? {
     get { browser.selection }
-    set { if !studying && newValue != selection { browser.selection = newValue } }
+    set {
+      guard !studying, reading == nil, newValue != selection else { return }
+      if let id = newValue, !visible.contains(where: { $0.id == id }) { return }
+      browser.selection = newValue
+    }
   }
   var notebookSelection: String? {
     get { browser.notebookSelection }
-    set { if notebookSelection != newValue { browser.notebookSelection = newValue } }
+    set {
+      guard scope == .notebook, reading == nil, notebookSelection != newValue else { return }
+      if let id = newValue, !marked.contains(where: { $0.id == id }) { return }
+      browser.notebookSelection = newValue
+    }
   }
   var notebookFilter: Int {
     get { browser.notebookFilter }
@@ -181,6 +191,7 @@ final class Store: NSObject, ObservableObject {
 
   func openReading(_ point: ReadingPoint) {
     guard let article = article(point.articleID) else { return }
+    if let range = point.selection, !article.contains(range) { return }
     if reading?.articleID != point.articleID { history.rememberArticle(article) }
     destination = .reader(point, returningTo: destination.session)
   }
@@ -191,9 +202,10 @@ final class Store: NSObject, ObservableObject {
   }
 
   func showVocabulary(_ article: ReadingArticle, selected: UUID?) {
-    if studying { browse() }
-    destination = .library
-    browser.showVocabulary(article, selected: selected, in: repository)
+    guard let current = self.article(article.id) else { return }
+    let point = reading
+    browse()
+    browser.showVocabulary(current, selected: selected, from: point, in: repository)
   }
 
   func clearArticleFilter() {

@@ -83,9 +83,8 @@ final class LibraryRepository {
 
   func put(_ entry: Entry) throws -> Change {
     guard let position = index[entry.id] else {
-      var next = library
-      next.entries.append(entry)
-      try replace(with: next)
+      try connection.get().insert(entry)
+      appendCommitted(entry)
       return .structure
     }
     let old = library.entries[position]
@@ -103,6 +102,16 @@ final class LibraryRepository {
     return .entry
   }
 
+  private func appendCommitted(_ entry: Entry) {
+    library.entries.append(entry)
+    now = Date()
+    index.append(entry, now: now)
+    // A book's first card can move it ahead of article-only books.
+    if count(.book(entry.book)) == 1 {
+      reading = ReadingIndex(library.reading, vocabularyBooks: index.books)
+    }
+  }
+
   func save(_ item: NotebookWord) throws {
     try connection.get().setRating(item.word, stars: item.stars, excerpts: item.excerpts)
     if library.notebook == nil { library.notebook = [:] }
@@ -111,8 +120,7 @@ final class LibraryRepository {
 
   func addArticles(_ incoming: [ReadingArticle]) throws {
     guard !incoming.isEmpty else { return }
-    let cards = Dictionary(uniqueKeysWithValues: library.entries.map { ($0.id, $0.book) })
-    for article in incoming { try article.validate(cards: cards) }
+    for article in incoming { try article.validate { entry($0)?.book } }
     try connection.get().addArticles(incoming)
     library.articles = library.reading + incoming
     reading = ReadingIndex(library.reading, vocabularyBooks: index.books)
@@ -122,15 +130,14 @@ final class LibraryRepository {
     guard let position = reading.positions[article.id],
       article.book == library.reading[position].book, article.text == library.reading[position].text
     else { throw Problem("Article changed or missing") }
-    var cards = Dictionary(uniqueKeysWithValues: library.entries.map { ($0.id, $0.book) })
-    if let card { cards[card.id] = card.book }
-    try article.validate(cards: cards)
-    try connection.get().save(article, adding: card)
-    library.articles?[position] = article
-    if let card {
-      library.entries.append(card)
-      index = LibraryIndex(entries: library.entries, now: now)
+    try article.validate { id in
+      if let card, card.id == id { return card.book }
+      return entry(id)?.book
     }
-    reading = ReadingIndex(library.reading, vocabularyBooks: index.books)
+    try connection.get().save(article, adding: card)
+    let old = library.reading[position]
+    library.articles?[position] = article
+    reading.replaceMarks(from: old, with: article)
+    if let card { appendCommitted(card) }
   }
 }

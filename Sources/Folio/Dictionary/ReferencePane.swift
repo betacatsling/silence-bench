@@ -6,6 +6,7 @@ struct ReferencePane: View {
   let word: String
   let scroll: ScrollViewProxy
   var showsHeadword = true
+  var usesPreview = true
 
   private enum Anchor: Hashable {
     case top
@@ -71,7 +72,9 @@ struct ReferencePane: View {
       .onGeometryChange(for: ArticlePreviews.Style.self) { [scheme] geometry in
         ArticlePreviews.Style(width: geometry.size.width, dark: scheme == .dark)
       } action: { style in
-        if store.reading == nil { ArticlePreviews.shared.viewport.style = style }
+        // Both panes can be mounted. Only the column whose rows request
+        // previews owns their width, including during a mode change.
+        if usesPreview { ArticlePreviews.shared.resize(to: style) }
       }
       .onChange(of: target) { jump(to: .top) }
       .task(id: query) {
@@ -205,7 +208,7 @@ struct ReferencePane: View {
     let expanded = expandedSources.contains(hit.source)
     let rows = expanded ? hit.rows : (hit.focus ?? hit.rows)
     if let url = hit.archive, let html = rows.first {
-      Article(url: url, bodyHTML: html, term: target, usesPreview: store.reading == nil) { next in
+      Article(url: url, bodyHTML: html, term: target, usesPreview: usesPreview) { next in
         term = next.normal == word.normal ? "" : next
       } heading: { info in
         if !info.pronunciation.isEmpty || !info.partOfSpeech.isEmpty {

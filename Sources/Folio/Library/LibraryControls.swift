@@ -5,6 +5,8 @@ struct ListHeading: View {
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
   @Environment(\.listHeadingInset) private var leading
+  @Environment(\.columnWidth) private var columnWidth
+  @Environment(\.sidebarInset) private var inset
   let showsTabs: Bool
   @Binding var searching: Bool
   @FocusState var focused: Bool
@@ -24,7 +26,10 @@ struct ListHeading: View {
         if searching || !store.query.isEmpty {
           SearchControl(
             prompt: L("搜索", "Search"), query: $store.query, focused: $focused,
-            alwaysShowClear: true, clear: closeSearch, close: closeSearch)
+            alwaysShowClear: true,
+            targetWidth: columnWidth - ReadingTabs.leadingInset(sidebarHidden: inset == 0)
+              - ControlMetrics.inset,
+            clear: closeSearch, close: closeSearch)
         } else {
           if showsTabs {
             Color.clear.frame(width: ReadingTabs.width)

@@ -14,6 +14,67 @@ import Foundation
     return samples.sorted()[samples.count / 2]
   }
 
+  // Keep the same entry count, chapter distribution and reading order as a
+  // large imported book. Include the write and both in-memory indexes.
+  static func reading(_ library: Library, folder: URL) throws {
+    var source = library
+    source.articles = stride(from: 0, to: library.entries.count, by: 20).map { start in
+      let rows = library.entries[start..<min(start + 20, library.entries.count)]
+      var text = ""
+      var marks = [ReadingMark]()
+      for row in rows {
+        let range = NSRange(location: text.utf16.count, length: row.word.utf16.count)
+        marks.append(ReadingMark(range: range, entryID: row.id, word: row.word))
+        text += row.word + " "
+      }
+      return ReadingArticle(
+        book: "Demo", title: "Story \(start)", source: "", path: "", text: text + "shore",
+        styles: [], marks: marks)
+    }
+    let repo = LibraryRepository(folder: folder)
+    try repo.replace(with: source)
+    let original = source.reading[0]
+    var index = 0
+    let add = try median {
+      var article = source.reading[index]
+      let range = (article.text as NSString).range(of: "shore")
+      var mark = ReadingMark(range: range, word: "shore")
+      let newCard = article.entry(for: mark)
+      mark.entryID = newCard.id
+      article.marks.append(mark)
+      try repo.save(article, adding: newCard)
+      index += 1
+      return repo.reading.origins(of: newCard.id).count
+    }
+    let edit = try median {
+      let saved = repo.library.reading[index]
+      var article = saved
+      article.marks.removeFirst()
+      try repo.save(article, adding: nil)
+      index += 1
+      return article.marks.count
+    }
+    let cardID = original.marks[0].entryID!
+    let select = median {
+      var count = 0
+      for _ in 0..<100 {
+        count += repo.reading.origins(of: cardID).count
+        count += repo.article(original.id)?.marks.count ?? 0
+      }
+      return count
+    }
+    let reloaded = try LibraryDatabase(folder: folder).load()
+    precondition(
+      reloaded.entries == repo.library.entries && reloaded.reading == repo.library.reading)
+    precondition(repo.count(.all) == source.entries.count + 11)
+    precondition(repo.reading.origins(of: cardID).count == 1)
+    print(
+      String(
+        format:
+          "Add highlight + card %.3f ms, remove highlight %.3f ms, 100 origin lookups %.3f ms", add,
+        edit, select))
+  }
+
   static func main() throws {
     let temp = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
@@ -47,6 +108,7 @@ import Foundation
       }
       print("N=\(size) JSON=\(bytes) bytes")
       print(String(format: "JSON save %.3f ms, 5 searches %.3f ms", oldSave, oldSearch))
+      try reading(library, folder: temp.appending(path: "reading-\(size)"))
       let db = try LibraryDatabase(folder: temp.appending(path: "store-\(size)"))
       try db.replace(with: library)
       let index = LibraryIndex(entries: library.entries)

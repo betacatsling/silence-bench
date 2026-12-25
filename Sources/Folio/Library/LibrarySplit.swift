@@ -4,25 +4,10 @@ extension FocusedValues {
   @Entry var librarySidebarHidden: Binding<Bool>?
 }
 
-private extension EnvironmentValues {
-  @Entry var sidebarReveal: CGFloat = 1
-}
-
-// Observe progress outside LibrarySidebar.body so the list and its row
-// counts do not need rebuilding on every frame. Leave the tint underneath.
-struct SidebarFade: ViewModifier {
-  @Environment(\.sidebarReveal) private var reveal
-
-  func body(content: Content) -> some View {
-    content.opacity(reveal)
-  }
-}
-
 /// The native split supplies the draggable divider. The reader sits above its
 /// detail area so every column moves in one coordinate space, the window.
 struct LibrarySplit<Sidebar: View, Detail: View>: View {
   @Binding var hidden: Bool
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ViewBuilder let sidebar: Sidebar
   @ViewBuilder let detail: Detail
   @LocalState private var width: CGFloat = 222
@@ -34,6 +19,7 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
     GeometryReader { geometry in
       NavigationSplitView(columnVisibility: $columns) {
         sidebar
+          .environment(\.sidebarInset, hidden ? 0 : width)
           .toolbar(removing: .sidebarToggle)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.width
@@ -48,8 +34,13 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
         Color(nsColor: .textBackgroundColor)
       }
       .frame(width: geometry.size.width, height: geometry.size.height)
-      .modifier(SidebarLayout(width: width, reveal: hidden ? 0 : 1, detail: detail))
-      .animation(Motion.sidebar.animation(reduced: reduceMotion), value: hidden)
+      .allowsHitTesting(!hidden)
+      .overlay(alignment: .leading) {
+        detail
+          .environment(\.sidebarInset, hidden ? 0 : width)
+          .environment(\.expandedSidebarWidth, width)
+          .environment(\.listHeadingInset, ReadingTabs.leadingInset(sidebarHidden: hidden))
+      }
     }
     .onChange(of: columns) {
       hidden = columns == .detailOnly || columns == .doubleColumn
@@ -64,33 +55,5 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
         .frame(height: ControlMetrics.barHeight)
     }
     .focusedSceneValue(\.librarySidebarHidden, $hidden)
-  }
-}
-
-private struct SidebarLayout<Detail: View>: ViewModifier, Animatable {
-  let width: CGFloat
-  var reveal: CGFloat
-  let detail: Detail
-
-  nonisolated var animatableData: CGFloat {
-    get { reveal }
-    set { reveal = newValue }
-  }
-
-  func body(content: Content) -> some View {
-    let progress = min(1, max(0, reveal))
-    let headingTravel = ReadingTabs.leadingInset(sidebarHidden: true) - ControlMetrics.inset
-    ZStack(alignment: .leading) {
-      // Keep the native list at full width. The opaque reader covers it from
-      // the right, using the same progress as the stationary labels and icons.
-      content
-        .environment(\.sidebarReveal, progress)
-        .allowsHitTesting(progress == 1)
-      detail
-        .environment(\.sidebarInset, width * progress)
-        .environment(\.expandedSidebarWidth, width)
-        .environment(\.listHeadingInset, ControlMetrics.inset + (1 - progress) * headingTravel)
-    }
-    .transaction { $0.animation = nil }
   }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ReadingJump: Equatable {
+  let articleID: UUID
   let range: NSRange
   var indicate = false
   let nonce = UUID()
@@ -46,11 +47,18 @@ struct ReadingText: NSViewRepresentable {
   }
 
   func updateNSView(_ scroll: NSScrollView, context: Context) {
-    guard let view = scroll.documentView as? PassageView else { return }
+    guard let scroll = scroll as? ReadingScroll, let view = scroll.documentView as? PassageView
+    else { return }
     view.choose = choose
     view.measure = measure
     let fresh = view.articleID != article.id
     if fresh || view.fontSize != size {
+      if fresh {
+        scroll.resetPosition()
+      } else {
+        scroll.prepareReflow()
+        scroll.needsLayout = true
+      }
       view.articleID = article.id
       view.setAccessibilityLabel(article.title)
       view.fontSize = size
@@ -109,10 +117,10 @@ struct ReadingText: NSViewRepresentable {
           forCharacterRange: range)
       }
     }
-    if let jump, view.lastJump != jump {
+    scroll.reduceMotion = reduceMotion
+    if let jump, jump.articleID == article.id, view.lastJump != jump {
       view.lastJump = jump
-      (scroll as? ReadingScroll)?.reduceMotion = reduceMotion
-      (scroll as? ReadingScroll)?.pendingJump = jump
+      scroll.pendingJump = jump
       scroll.needsLayout = true
     }
   }
@@ -122,9 +130,18 @@ struct ReadingText: NSViewRepresentable {
   final class ReadingScroll: NSScrollView {
     var pendingJump: ReadingJump?
     var reduceMotion = false
-    private var anchor: (article: UUID, range: NSRange, offset: CGFloat)?
+    private typealias Anchor = (article: UUID, range: NSRange, offset: CGFloat)
+    private var anchor: Anchor?
+    private var lastReflow: (anchor: Anchor, top: CGFloat)?
     private var preservedTop: (article: UUID, y: CGFloat)?
     private var lastMeasure: CGFloat?
+
+    fileprivate func resetPosition() {
+      pendingJump = nil
+      anchor = nil
+      lastReflow = nil
+      preservedTop = nil
+    }
 
     // A pixel offset points at a different sentence after line wrapping changes.
     // Keep the first visible line's character and its distance from the top.
@@ -140,25 +157,36 @@ struct ReadingText: NSViewRepresentable {
         }
         lastMeasure = view.measure
       }
-      if size.width != frame.width, contentView.bounds.minY > 0, anchor == nil, preservedTop == nil,
-        pendingJump == nil, let view = documentView as? PassageView, let id = view.articleID,
-        let manager = view.layoutManager, let container = view.textContainer
-      {
-        let origin = view.textContainerOrigin
-        let top = contentView.bounds.minY - origin.y
-        let glyph = manager.glyphIndex(for: CGPoint(x: 0, y: top + 1), in: container)
-        if glyph < manager.numberOfGlyphs {
-          let rect = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-          anchor = (
-            id, NSRange(location: manager.characterIndexForGlyph(at: glyph), length: 1),
-            rect.minY - top
-          )
-        }
-      }
+      if size.width != frame.width { prepareReflow() }
       super.setFrameSize(size)
     }
 
+    fileprivate func prepareReflow() {
+      if anchor == nil, preservedTop == nil,
+        pendingJump == nil, let view = documentView as? PassageView, let id = view.articleID,
+        let manager = view.layoutManager, let container = view.textContainer
+      {
+        // A newly wrapped line can start several words before the original
+        // character. Reuse that character until the reader actually scrolls.
+        if let lastReflow, lastReflow.anchor.article == id, lastReflow.top == contentView.bounds.minY {
+          anchor = lastReflow.anchor
+        } else if contentView.bounds.minY > 0 {
+          let top = contentView.bounds.minY - view.textContainerOrigin.y
+          let glyph = manager.glyphIndex(for: CGPoint(x: 0, y: top + 1), in: container)
+          if glyph < manager.numberOfGlyphs {
+            let rect = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            anchor = (
+              id, NSRange(location: manager.characterIndexForGlyph(at: glyph), length: 1),
+              rect.minY - top
+            )
+          }
+        }
+        lastReflow = nil
+      }
+    }
+
     override func layout() {
+      if let view = documentView as? PassageView { view.updateMargin(view.frame.width) }
       super.layout()
       if let saved = preservedTop {
         preservedTop = nil
@@ -177,6 +205,7 @@ struct ReadingText: NSViewRepresentable {
       else { return }
       let jump = pendingJump
       let saved = anchor
+      lastReflow = nil
       pendingJump = nil
       anchor = nil
       let range: NSRange
@@ -188,7 +217,7 @@ struct ReadingText: NSViewRepresentable {
         return
       }
       guard range.upperBound <= view.string.utf16.count else { return }
-      manager.ensureLayout(for: container)
+      manager.ensureLayout(forCharacterRange: range)
       let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
       let lineY: CGFloat
       if jump == nil, let saved, glyphs.location < manager.numberOfGlyphs {
@@ -204,6 +233,7 @@ struct ReadingText: NSViewRepresentable {
       let top = min(y, max(0, view.frame.height - contentSize.height))
       contentView.scroll(to: NSPoint(x: 0, y: top))
       reflectScrolledClipView(contentView)
+      if jump == nil, let saved { lastReflow = (saved, contentView.bounds.minY) }
       if jump?.indicate == true && !reduceMotion { view.showFindIndicator(for: range) }
     }
   }
@@ -289,11 +319,19 @@ struct ReadingText: NSViewRepresentable {
 
     var measure: CGFloat? {
       didSet {
-        if measure != oldValue { updateMargin(frame.width) }
+        guard measure != oldValue else { return }
+        if let scroll = enclosingScrollView as? ReadingScroll {
+          // SwiftUI delivers the new measure before AppKit delivers the new
+          // frame. Avoid rewrapping at the old width in between.
+          scroll.prepareReflow()
+          scroll.needsLayout = true
+        } else {
+          updateMargin(frame.width)
+        }
       }
     }
 
-    private func updateMargin(_ width: CGFloat) {
+    fileprivate func updateMargin(_ width: CGFloat) {
       let column = min(width, measure ?? width)
       let inset = (width - column) / 2 + max(24, min(34, column * 0.055), (column - 710) / 2)
       if textContainerInset.width != inset { textContainerInset = NSSize(width: inset, height: 18) }
@@ -353,7 +391,9 @@ struct ReadingText: NSViewRepresentable {
 
   static func wordRange(_ selected: NSRange, in text: String) -> NSRange? {
     let body = text as NSString
-    guard selected.length > 0, selected.location >= 0, selected.upperBound <= body.length else {
+    guard selected.length > 0, selected.location >= 0, selected.location < body.length,
+      selected.length <= body.length - selected.location
+    else {
       return nil
     }
     let paragraph = body.paragraphRange(for: selected)

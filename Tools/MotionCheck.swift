@@ -76,7 +76,13 @@ import Foundation
       let frames = Array(samples[start...end])
       var check = Check(frames: frames, theme: theme)
       check.run(action.name, initial: first)
-      if !check.issues.isEmpty { failures += 1 }
+      if !check.issues.isEmpty {
+        failures += 1
+        // Keep the failure. Report missing time separately so the recording
+        // can be distinguished from a sampled discontinuity at normal cadence.
+        let gap = zip(frames, frames.dropFirst()).map { $1.ms - $0.ms }.max() ?? 0
+        if gap > 50 { check.report.append("sampleGap=\(Int(gap.rounded()))ms") }
+      }
       let result = check.issues.isEmpty ? "OK" : check.issues.joined(separator: ", ")
       print(Int(action.ms), action.name, check.report.joined(separator: " "), result)
     }

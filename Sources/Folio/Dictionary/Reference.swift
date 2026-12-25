@@ -19,23 +19,73 @@ enum Reference {
     return folder.appending(path: name + ".sqlite")
   }
   static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-  static func lookup(_ term: String, in url: URL) -> [String] {
-    var db: OpaquePointer?
-    var stmt: OpaquePointer?
-    defer {
-      sqlite3_finalize(stmt)
+  /// One read-only connection per source per search, including redirects,
+  /// pronoun variants and phrase components. Never share a statement across tasks.
+  final class DictionaryReader {
+    private let db: OpaquePointer
+    private var statements: [String: OpaquePointer] = [:]
+
+    init?(_ url: URL) {
+      var connection: OpaquePointer?
+      guard sqlite3_open_v2(url.path, &connection, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+        let connection
+      else {
+        sqlite3_close(connection)
+        return nil
+      }
+      db = connection
+    }
+
+    deinit {
+      for statement in statements.values { sqlite3_finalize(statement) }
       sqlite3_close(db)
     }
-    guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
-      sqlite3_prepare_v2(db, "SELECT body FROM entries WHERE term=? ORDER BY rowid", -1, &stmt, nil)
-        == SQLITE_OK
-    else { return [] }
-    sqlite3_bind_text(stmt, 1, term.normal, -1, transient)
-    var result = [String]()
-    while sqlite3_step(stmt) == SQLITE_ROW, let text = sqlite3_column_text(stmt, 0) {
-      result.append(String(cString: text))
+
+    private func query(_ sql: String, key: String) -> OpaquePointer? {
+      if statements[sql] == nil {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
+        statements[sql] = statement
+      }
+      guard let statement = statements[sql], !key.utf8.contains(0) else { return nil }
+      sqlite3_reset(statement)
+      guard
+        sqlite3_bind_text(statement, 1, key, -1, transient)
+          == SQLITE_OK
+      else { return nil }
+      return statement
     }
-    return result
+
+    func lookup(_ term: String) -> [String] {
+      let key = term.normal.precomposedStringWithCanonicalMapping
+      let rows = entries(for: key)
+      guard rows.isEmpty, !key.utf8.allSatisfy({ $0 < 128 }) else { return rows }
+      // Older TSV dictionaries may have stored the decomposed spelling.
+      let legacy = key.decomposedStringWithCanonicalMapping
+      return legacy.utf8.elementsEqual(key.utf8) ? rows : entries(for: legacy)
+    }
+
+    private func entries(for key: String) -> [String] {
+      guard let stmt = query("SELECT body FROM entries WHERE term=? ORDER BY rowid", key: key)
+      else { return [] }
+      var result = [String]()
+      while sqlite3_step(stmt) == SQLITE_ROW, let text = sqlite3_column_text(stmt, 0) {
+        result.append(String(cString: text))
+      }
+      return result
+    }
+
+    func blob(_ sql: String, key: String) -> Data? {
+      guard let stmt = query(sql, key: key.precomposedStringWithCanonicalMapping),
+        sqlite3_step(stmt) == SQLITE_ROW,
+        let p = sqlite3_column_blob(stmt, 0)
+      else { return nil }
+      return Data(bytes: p, count: Int(sqlite3_column_bytes(stmt, 0)))
+    }
+  }
+
+  static func lookup(_ term: String, in url: URL) -> [String] {
+    DictionaryReader(url)?.lookup(term) ?? []
   }
   static func importTSV(_ url: URL, into directory: URL = folder) throws -> (String, Int) {
     let name = url.deletingPathExtension().lastPathComponent.clean
@@ -71,7 +121,8 @@ enum Reference {
       if row.isEmpty { continue }
       let pair = row.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
       let word = String(pair[0]).replacingOccurrences(of: "\u{feff}", with: "").normal
-      guard pair.count == 2, !word.isEmpty, !String(pair[1]).clean.isEmpty else {
+      guard pair.count == 2, !word.isEmpty, !row.utf8.contains(0), !String(pair[1]).clean.isEmpty
+      else {
         throw Problem("第 \(line) 行需要用制表符分开词头和释义。")
       }
       let meaning = String(pair[1]).clean.replacingOccurrences(of: "\\n", with: "\n")
@@ -81,7 +132,7 @@ enum Reference {
         continue
       }
       sqlite3_reset(stmt)
-      sqlite3_bind_text(stmt, 1, word, -1, transient)
+      sqlite3_bind_text(stmt, 1, word.precomposedStringWithCanonicalMapping, -1, transient)
       sqlite3_bind_text(stmt, 2, meaning, -1, transient)
       guard sqlite3_step(stmt) == SQLITE_DONE else { throw Problem("无法写入第 \(line) 行。") }
       count += 1
@@ -95,7 +146,7 @@ enum Reference {
     try fm.moveItem(at: stage, to: dest)
     return (name, count)
   }
-  static func read(_ term: String, source: String) -> [String] {
+  static func read(_ term: String, source: String, reader: DictionaryReader?) -> [String] {
     let t = term.clean
     guard !t.isEmpty else { return [] }
     if source == system {
@@ -110,8 +161,7 @@ enum Reference {
       .replacingOccurrences(of: "▸", with: "\n▸ ").components(separatedBy: "\n").map(\.clean).filter
       { !$0.isEmpty }
     }
-    guard let url = sourceURL(source) else { return [] }
-    return lookup(t, in: url)
+    return reader?.lookup(t) ?? []
   }
   static func components(_ word: String) -> [String] {
     let parts = word.normal.split(separator: " ").map(String.init)
@@ -120,8 +170,7 @@ enum Reference {
       "in", "the", "her", "to", "i", "for", "of", "a", "your", "at", "on", "out", "someone", "it",
       "off", "up", "be", "but",
     ]
-    return parts.enumerated().compactMap { i, w in
-      !skip.contains(w) && !parts.prefix(i).contains(w) ? w : nil
-    }
+    var seen = Set(skip)
+    return parts.filter { seen.insert($0).inserted }
   }
 }

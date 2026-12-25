@@ -108,14 +108,15 @@ private struct DictionaryPrefetch: ViewModifier {
     let previews = ArticlePreviews.shared
     let id = Identity(
       word: word, sources: settings.dictionaries,
-      language: settings.uiLanguage, style: previews.viewport.style)
+      language: settings.uiLanguage, style: previews.viewport.prefetchStyle)
     return content.task(id: id, priority: .utility) {
       // Skip rows that just pass through while scrolling or typing.
       try? await Task.sleep(for: .milliseconds(90))
       guard !Task.isCancelled else { return }
       let query = DictionaryQuery(word, sources: id.sources)
       let hits = await DictionaryCache.shared.load(query, prefetch: true)
-      guard !Task.isCancelled, let first = hits.first, let url = first.archive,
+      guard !Task.isCancelled, let style = id.style, style == previews.viewport.style,
+        let first = hits.first, let url = first.archive,
         let html = (first.focus ?? first.rows).first
       else { return }
       previews.prepare(ArticlePage(url: url, html: html, term: word))

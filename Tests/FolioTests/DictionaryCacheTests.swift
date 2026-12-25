@@ -64,6 +64,24 @@ final class DictionaryCacheTests: XCTestCase {
   }
 
   @MainActor
+  func testRapidResizePrefetchesOnlyTheSettledWidth() async throws {
+    let cache = ArticlePreviews()
+    let start = ArticlePreviews.Style(width: 500, dark: false)
+    cache.resize(to: start)
+    XCTAssertEqual(cache.viewport.prefetchStyle, start)
+    for width: CGFloat in [320, 680, 420, 550, 500] {
+      let style = ArticlePreviews.Style(width: width, dark: false)
+      cache.resize(to: style)
+      XCTAssertEqual(cache.viewport.style, style)
+      XCTAssertNil(cache.viewport.prefetchStyle)
+    }
+    for _ in 0..<50 where cache.viewport.prefetchStyle == nil {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    XCTAssertEqual(cache.viewport.prefetchStyle, start)
+  }
+
+  @MainActor
   func testArticlePreviewMatchesOnlyItsPageAndAppearance() async throws {
     let cache = ArticlePreviews()
     cache.viewport.style = .init(width: 500, dark: false)
@@ -108,5 +126,21 @@ final class DictionaryCacheTests: XCTestCase {
     XCTAssertEqual(label as? String, "other")
     for _ in 0..<50 where destination == nil { try await Task.sleep(for: .milliseconds(20)) }
     XCTAssertEqual(destination, "other word")
+  }
+
+  @MainActor func testInFlightPageCanBeRequestedAtANewWidth() async throws {
+    let cache = ArticlePreviews()
+    let page = ArticlePage(
+      url: URL(filePath: "/tmp/resize.sqlite"), html: "<p>word</p>", term: "word")
+    cache.resize(to: .init(width: 500, dark: false))
+    cache.prepare(page)
+    // A request in flight for the same word does not cover a different layout.
+    cache.resize(to: .init(width: 390, dark: true))
+    cache.prepare(page)
+    for _ in 0..<150 where cache.cached(page, dark: true) == nil {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(cache.cached(page, dark: true)?.width, 390)
+    XCTAssertNil(cache.cached(page, dark: false))
   }
 }

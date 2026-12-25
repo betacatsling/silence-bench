@@ -184,6 +184,17 @@ struct Check {
     let tabX = inset + 46
     switch action {
     case "hide", "show", "reverse":
+      // Count only visible divider changes, excluding repeated capture frames
+      // and the rest before and after a gesture. Reversals include a pause.
+      if action != "reverse" {
+        let times = zip(frames, frames.dropFirst()).compactMap { a, b in
+          a.divider != b.divider ? b.ms : nil
+        }
+        if let start = times.first, let end = times.last, end > start {
+          let rate = Double(times.count - 1) * 1000 / (end - start)
+          report.append("positions=\(times.count) dividerFPS=\(String(format: "%.1f", rate))")
+        }
+      }
       let reading = abs(a.divider - readX) < 6 || (action == "show" && a.divider > w / 2)
       let hide = action == "hide"
       let reverse = action == "reverse"
@@ -254,9 +265,12 @@ struct Check {
       // macOS may still be dismissing its search suggestions in the lead-in.
       // Ignore only covered frames before the gesture, never a missing badge
       // once either the field or divider has started moving.
-      let visible = frames.drop {
-        $0.divider == w && $0.bookmarkX == -1 && $0.lowerDivider == a.lowerDivider
-          && $0.searchX == a.searchX
+      var moving = false
+      let visible = frames.filter { frame in
+        if frame.lowerDivider != a.lowerDivider || abs(frame.searchX - a.searchX) > 1 {
+          moving = true
+        }
+        return moving || frame.divider != w || frame.bookmarkX != -1
       }
       let drift = visible.map { abs($0.lowerDivider - $0.bookmarkX - 19) }.max() ?? w
       report.append("bookmarkΔ=\(drift)")

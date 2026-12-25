@@ -8,7 +8,8 @@ trap 'if [[ -d "$tmp" ]]; then /usr/bin/find "$tmp" -depth -delete; fi' EXIT
 app="$tmp/GlassGuide.app"
 mkdir -p "$app/Contents"/{MacOS,Resources}
 swiftc -parse-as-library -target arm64-apple-macosx26.0 -swift-version 6 \
-  Sources/Folio/Design/*.swift Sources/Folio/Study/RecallButtonStyle.swift Tools/GlassGuide/Guide.swift -o "$app/Contents/MacOS/GlassGuide"
+  Sources/Folio/Design/*.swift Sources/Folio/Reading/PaneMotion.swift \
+  Sources/Folio/Study/RecallButtonStyle.swift Tools/GlassGuide/Guide.swift -o "$app/Contents/MacOS/GlassGuide"
 swift Tools/Icon.swift
 iconutil -c icns .build/Folio.iconset -o "$app/Contents/Resources/Folio.icns"
 cat > "$app/Contents/Info.plist" <<'PLIST'

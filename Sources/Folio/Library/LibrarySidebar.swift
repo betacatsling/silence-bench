@@ -35,20 +35,21 @@ struct LibrarySidebar: View {
   @EnvironmentObject private var store: Store
 
   var body: some View {
-    VStack(spacing: 0) {
-      ControlBar(avoidsWindowButtons: true) { Spacer(minLength: 0) }
-      StudyButton(store: store) { title in
-        Label(title, systemImage: "play.fill")
-          .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
-      }
-      .buttonStyle(ActionStyle())
-      .padding(.horizontal, 14).padding(.bottom, 10)
+    PaneMotion(reading: false, destination: 0, fadesSidebar: true) {
+      VStack(spacing: 0) {
+        ControlBar(avoidsWindowButtons: true) { Spacer(minLength: 0) }
+        StudyButton(store: store) { title in
+          Label(title, systemImage: "play.fill")
+            .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
+        }
+        .buttonStyle(ActionStyle())
+        .padding(.horizontal, 14).padding(.bottom, 10)
 
-      // Only the middle list scrolls. Clip it so it cannot draw over the controls in full screen.
-      sources.frame(maxHeight: .infinity).clipped()
-      sidebarTools
+        // Only the middle list scrolls. Clip it so it cannot draw over the controls in full screen.
+        sources.frame(maxHeight: .infinity).clipped()
+        sidebarTools
+      }
     }
-    .modifier(SidebarFade())
     .background {
       if theme != .classic { bookTint.opacity(0.055) }
     }

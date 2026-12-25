@@ -34,12 +34,29 @@ private struct FolioWindows: Scene {
         .windowToolbarFullScreenVisibility(.onHover)
         .ignoresSafeArea(.container, edges: .top)
     }
-    .defaultSize(width: 1150, height: 740)
+    .defaultWindowPlacement { [frame = Self.motionTestFrame] _, _ in
+      WindowPlacement(frame?.origin, size: frame?.size ?? CGSize(width: 1150, height: 740))
+    }
     .windowStyle(.hiddenTitleBar)
     .windowBackgroundDragBehavior(.disabled)
     .commands { AppCommands(store: store, updates: updates, settings: settings) }
 
     Settings { configured(Preferences()) }
+  }
+
+  // A disposable recording window should open at its target size. Moving and
+  // resizing it after launch flashes a second layout and can mask launch bugs.
+  private static var motionTestFrame: CGRect? {
+    guard Bundle.main.bundleIdentifier?.hasSuffix(".FolioQA") == true,
+      let args = ProcessInfo.processInfo.environment["FOLIO_TEST_WINDOW"]?.split(separator: ","),
+      args.count == 3, let w = Int(args[0]), let h = Int(args[1]), let index = Int(args[2]),
+      NSScreen.screens.indices.contains(index)
+    else { return nil }
+    let screen = NSScreen.screens[index].visibleFrame
+    return CGRect(
+      x: (screen.midX - CGFloat(w) / 2).rounded(),
+      y: (NSScreen.screens[0].frame.maxY - screen.midY - CGFloat(h) / 2).rounded(),
+      width: CGFloat(w), height: CGFloat(h))
   }
 
   private func configured(_ content: some View) -> some View {

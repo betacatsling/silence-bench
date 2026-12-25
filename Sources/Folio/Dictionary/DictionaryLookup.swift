@@ -31,17 +31,16 @@ struct DictionaryLookup: Sendable {
   }
 
   private static func lookup(term: String, source: String) -> DictionaryLookup? {
-    let url = Reference.sourceURL(source)
-    let archive = url.flatMap {
-      source != Reference.system && source != Reference.wordnet && Reference.isMDict($0)
-        ? $0 : nil
-    }
+    let url = source == Reference.system ? nil : Reference.sourceURL(source)
+    let reader = url.flatMap(Reference.DictionaryReader.init)
+    guard source == Reference.system || reader != nil else { return nil }
+    let archive = source != Reference.wordnet && reader?.isMDict == true ? url : nil
     return resolve(term: term, source: source, archive: archive) { key in
-      if let archive {
-        guard let article = Reference.article(key, in: archive) else { return nil }
+      if archive != nil {
+        guard let article = reader?.article(key) else { return nil }
         return Entry(head: article.head, rows: [article.html])
       }
-      let rows = Reference.read(key, source: source)
+      let rows = Reference.read(key, source: source, reader: reader)
       guard let first = rows.first else { return nil }
       if source == Reference.system, key.contains(" "),
         !first.normal.hasPrefix(key.normal + " "), first.normal != key.normal

@@ -216,4 +216,36 @@ final class NavigationTests: XCTestCase {
     XCTAssertNil(copy.vocabularyArticle)
     XCTAssertEqual(copy.visible, [first, second])
   }
+
+  @MainActor func testPausedArticleDoesNotReplaceANewerLibrarySelectionOnRelaunch() throws {
+    let store = try open()
+    var bookmarked = first
+    bookmarked[.star] = "1"
+    let article = story([bookmarked, second])
+    try store.commit(Library(entries: [bookmarked, second, unrelated, foreign], articles: [article]))
+    store.showVocabulary(article, selected: bookmarked.id)
+    store.start()
+    store.reveal()
+    try store.answer(.good)
+    XCTAssertEqual(store.current?.id, second.id)
+    store.browse()
+    store.clearArticleFilter()
+    for row in [unrelated, foreign] {
+      store.selectLibraryScope(.book(row.book))
+      store.selection = row.id
+      let copy = try open()
+      XCTAssertFalse(copy.studying)
+      XCTAssertEqual(copy.current?.id, row.id)
+      XCTAssertEqual(copy.scope, .book(row.book))
+      XCTAssertNil(copy.vocabularyArticle)
+      XCTAssertEqual(copy.studyDefaults?.string(forKey: "last"), row.id.uuidString)
+      XCTAssertEqual(copy.history.location?.articleID, article.id)
+      XCTAssertEqual(copy.history.location?.id, second.id)
+    }
+    let reopened = try open()
+    reopened.showVocabulary(article, selected: bookmarked.id)
+    reopened.start()
+    XCTAssertEqual(reopened.current?.id, second.id)
+    XCTAssertEqual(reopened.filteredEntries().map(\.id), [bookmarked.id, second.id])
+  }
 }

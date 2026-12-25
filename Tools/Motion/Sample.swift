@@ -173,6 +173,20 @@ struct Sample {
     }
     // The study button fades in place. Also compare its unlabeled stripe
     // with the paper above it. Require a solid patch to exclude title glyphs.
+    // At low opacity only the center of the rounded tip is visible.
+    // Trace the continuous strip from the button's left padding, stopping
+    // at the moving paper edge so the next column cannot count as ink.
+    var tip = 0
+    let margin = (10...13).filter { abs(foreground($0, 51) - foreground($0, 73)) < 4 }
+    if margin.count >= 3 {
+      for x in 17..<86 {
+        let paper = foreground(x, 51)
+        guard (4...12).contains(paper - foreground(x, 73)),
+          paper - max(foreground(x, 66), foreground(x, 77)) >= 4
+        else { break }
+        tip = x
+      }
+    }
     side =
       (0..<360).last { x in
         if primary(x, 73) { return true }
@@ -183,7 +197,7 @@ struct Sample {
           let paper = foreground(i, 51)
           return paper - foreground(i, 61) > 8 && paper - foreground(i, 85) > 8
         }
-      } ?? 0
+      } ?? ((20..<85).contains(tip) ? tip : 0)
     tab = Self.center(max(128, side + 20)..<min(510, w)) { x in
       // The top of the moving lens is brighter than dark glass and darker
       // than light glass, even on palettes without any teal.
@@ -261,7 +275,13 @@ struct Sample {
         let center = foreground(x, 26)
         let top = min(foreground(x, 21), foreground(x, 22))
         let bottom = min(foreground(x, 30), foreground(x, 31))
-        return center - max(top, bottom) > 38
+        guard center - max(top, bottom) > 38 else { return false }
+        // A moving capsule edge can also cross the top and bottom scanlines.
+        // A lens has ink to the left and right of its center as well.
+        func rim(_ column: Int) -> Bool {
+          (24...28).contains { center - foreground(column, $0) > 30 }
+        }
+        return (3...7).contains { rim(x - $0) } && (3...7).contains { rim(x + $0) }
       } ?? -1
     bookmarkX =
       ((searchDivider - 100)..<searchDivider).last { x in
