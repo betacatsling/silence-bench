@@ -4,8 +4,8 @@
 <key>CFBundleName</key><string>Silence Bench</string>
 <key>CFBundleDisplayName</key><string>Silence Bench</string>
 <key>CFBundleIdentifier</key><string>io.github.betacatsling.Folio</string>
-<key>CFBundleVersion</key><string>21</string>
-<key>CFBundleShortVersionString</key><string>1.13.0</string>
+<key>CFBundleVersion</key><string>22</string>
+<key>CFBundleShortVersionString</key><string>1.13.1</string>
 <key>SUFeedURL</key><string>https://github.com/betacatsling/silence-bench/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>FQHZyoPnXTeiRJlJcHugsmy6Yrckk0YyWOOPl0QExMk=</string>
 <key>SURequireSignedFeed</key><true/>
