@@ -4,6 +4,113 @@ import XCTest
 @testable import Folio
 
 final class ReadingPositionTests: XCTestCase {
+  @MainActor private func readingScroll(in view: NSView) -> ReadingText.ReadingScroll? {
+    if let scroll = view as? ReadingText.ReadingScroll { return scroll }
+    for child in view.subviews {
+      if let scroll = readingScroll(in: child) { return scroll }
+    }
+    return nil
+  }
+
+  @MainActor func testLookupMovesSelectionWithoutAddingAnUnderline() throws {
+    _ = NSApplication.shared
+    let saved = ReadingMark(range: NSRange(location: 0, length: 4), entryID: UUID(), word: "wave")
+    let lookup = ReadingMark(range: NSRange(location: 5, length: 4), word: "wave")
+    let article = ReadingArticle(
+      book: "Book", title: "Sea", source: "", path: "", text: "wave wave", styles: [],
+      marks: [saved])
+    func reader(_ active: ReadingMark?, size: Double = 18) -> some View {
+      ReadingText(article: article, active: active, jump: nil, size: size, choose: { _ in })
+        .frame(width: 440, height: 250)
+    }
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 440, height: 250),
+      styleMask: .borderless, backing: .buffered, defer: false)
+    let host = NSHostingView(rootView: reader(saved))
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    let view = try XCTUnwrap(readingScroll(in: host)?.documentView as? ReadingText.PassageView)
+    let manager = try XCTUnwrap(view.layoutManager)
+    func background(_ mark: ReadingMark) -> NSColor? {
+      manager.temporaryAttribute(
+        .backgroundColor, atCharacterIndex: mark.range.location, effectiveRange: nil) as? NSColor
+    }
+    let color = try XCTUnwrap(background(saved))
+    for size: Double in [18, 24] {
+      host.rootView = reader(lookup, size: size)
+      host.layoutSubtreeIfNeeded()
+      XCTAssertNil(background(saved))
+      XCTAssertEqual(background(lookup), color)
+      XCTAssertNotNil(
+        manager.temporaryAttribute(.underlineStyle, atCharacterIndex: 0, effectiveRange: nil))
+      XCTAssertNil(
+        manager.temporaryAttribute(.underlineStyle, atCharacterIndex: 5, effectiveRange: nil))
+    }
+    host.rootView = reader(nil, size: 24)
+    host.layoutSubtreeIfNeeded()
+    XCTAssertNil(background(lookup))
+  }
+
+  @MainActor func testDragHighlightsWordsAcrossParagraphsAndKeepsNativeCopyRange() throws {
+    _ = NSApplication.shared
+    let saved = ReadingMark(range: NSRange(location: 0, length: 4), entryID: UUID(), word: "tide")
+    let article = ReadingArticle(
+      book: "Book", title: "Sea", source: "", path: "", text: "tide and\n\nshore",
+      styles: [], marks: [saved])
+    var chosen: NSRange?
+    func reader(_ active: ReadingMark?) -> some View {
+      ReadingText(article: article, active: active, jump: nil, size: 18) { chosen = $0 }
+        .frame(width: 440, height: 250)
+    }
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 440, height: 250),
+      styleMask: .borderless, backing: .buffered, defer: false)
+    let host = NSHostingView(rootView: reader(saved))
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    let view = try XCTUnwrap(readingScroll(in: host)?.documentView as? ReadingText.PassageView)
+    let manager = try XCTUnwrap(view.layoutManager)
+    func color(_ index: Int) -> NSColor? {
+      manager.temporaryAttribute(.backgroundColor, atCharacterIndex: index, effectiveRange: nil)
+        as? NSColor
+    }
+    let tint = try XCTUnwrap(color(0))
+    XCTAssertEqual(view.selectedTextAttributes[.backgroundColor] as? NSColor, .clear)
+    let drag = NSRange(location: 6, length: 7)
+    view.setSelectedRanges([NSValue(range: drag)], affinity: .downstream, stillSelecting: true)
+    XCTAssertNil(color(0))
+    XCTAssertNil(color(5))
+    XCTAssertEqual(color(6), tint)
+    XCTAssertNil(color(8))
+    XCTAssertNil(color(9))
+    XCTAssertEqual(color(12), tint)
+    XCTAssertNil(color(13))
+    XCTAssertNil(chosen)
+
+    view.setSelectedRange(drag)
+    let event = try XCTUnwrap(
+      NSEvent.mouseEvent(
+        with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0)
+    )
+    view.mouseUp(with: event)
+    let phrase = try XCTUnwrap(chosen)
+    XCTAssertEqual(article.string(phrase), "and\n\nshore")
+    host.rootView = reader(ReadingMark(range: phrase, word: article.string(phrase)))
+    host.layoutSubtreeIfNeeded()
+    XCTAssertEqual(view.selectedRange(), drag)
+    XCTAssertEqual(color(5), tint)
+    XCTAssertNil(color(8))
+    XCTAssertEqual(color(14), tint)
+
+    host.rootView = reader(saved)
+    host.layoutSubtreeIfNeeded()
+    XCTAssertEqual(view.selectedRange().length, 0)
+    XCTAssertEqual(color(0), tint)
+    XCTAssertNil(color(6))
+    XCTAssertNil(color(12))
+  }
+
   @MainActor func testReflowRoundTripsKeepTheSameLineUntilTheUserScrolls() throws {
     _ = NSApplication.shared
     let scroll = ReadingText.ReadingScroll(frame: NSRect(x: 0, y: 0, width: 360, height: 240))
@@ -64,14 +171,7 @@ final class ReadingPositionTests: XCTestCase {
     let host = NSHostingView(rootView: reader(18))
     window.contentView = host
     host.layoutSubtreeIfNeeded()
-    func find(_ view: NSView) -> ReadingText.ReadingScroll? {
-      if let scroll = view as? ReadingText.ReadingScroll { return scroll }
-      for v in view.subviews {
-        if let scroll = find(v) { return scroll }
-      }
-      return nil
-    }
-    let scroll = try XCTUnwrap(find(host))
+    let scroll = try XCTUnwrap(readingScroll(in: host))
     let view = try XCTUnwrap(scroll.documentView as? ReadingText.PassageView)
     let manager = try XCTUnwrap(view.layoutManager)
     let container = try XCTUnwrap(view.textContainer)

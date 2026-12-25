@@ -58,7 +58,7 @@ struct Reader<Words: View, Detail: View>: View {
           controls(displayed)
           TextColumn {
             ReadingText(
-              article: displayed, active: mark?.id, jump: jump, size: size, choose: select)
+              article: displayed, active: mark, jump: jump, size: size, choose: select)
           }
         }
       }

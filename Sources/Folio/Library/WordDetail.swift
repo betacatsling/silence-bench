@@ -192,6 +192,7 @@ struct WordListRow<Badges: View, Subtitle: View>: View {
         .glassEffect(.clear, in: shape)
         .opacity(0.43 + 0.35 * glass.backingOpacity)
         .overlay {
+          shape.fill(accent.opacity(0.13))
           shape.fill(LinearGradient(colors: [shine, .clear], startPoint: .top, endPoint: .bottom))
           shape.strokeBorder(
             LinearGradient(

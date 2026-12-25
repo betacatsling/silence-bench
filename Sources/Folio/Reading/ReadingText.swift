@@ -14,7 +14,7 @@ struct ReadingText: NSViewRepresentable {
   @Environment(\.textColumnWidth) private var measure
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let article: ReadingArticle
-  let active: UUID?
+  let active: ReadingMark?
   let jump: ReadingJump?
   let size: Double
   let choose: (NSRange) -> Void
@@ -28,6 +28,9 @@ struct ReadingText: NSViewRepresentable {
     view.measure = measure
     view.isEditable = false
     view.isSelectable = true
+    // Keep AppKit's selection for copying and keyboard navigation. Paint it
+    // with the same text-layer background as an ordinary lookup.
+    view.selectedTextAttributes = [.backgroundColor: NSColor.clear]
     view.drawsBackground = false
     view.isRichText = true
     view.importsGraphics = false
@@ -52,7 +55,8 @@ struct ReadingText: NSViewRepresentable {
     view.choose = choose
     view.measure = measure
     let fresh = view.articleID != article.id
-    if fresh || view.fontSize != size {
+    let rebuilt = fresh || view.fontSize != size
+    if rebuilt {
       if fresh {
         scroll.resetPosition()
       } else {
@@ -71,8 +75,6 @@ struct ReadingText: NSViewRepresentable {
       view.needsLayout = true
       view.textStorage?.setAttributedString(styledText(portrait: portrait != nil))
       view.ink = accent
-      view.knownMarks = []
-      view.activeRange = nil
       if fresh {
         view.lastJump = nil
         view.setSelectedRange(NSRange(location: 0, length: 0))
@@ -88,7 +90,7 @@ struct ReadingText: NSViewRepresentable {
       }
       view.textStorage?.endEditing()
     }
-    let marksChanged = recolor || view.knownMarks != article.marks
+    let marksChanged = rebuilt || recolor || view.knownMarks != article.marks
     if marksChanged {
       let all = NSRange(location: 0, length: article.text.utf16.count)
       let manager = view.layoutManager
@@ -103,20 +105,8 @@ struct ReadingText: NSViewRepresentable {
           ], forCharacterRange: mark.range)
       }
       view.knownMarks = article.marks
-      view.activeRange = nil
     }
-    if marksChanged || view.active != active {
-      if let old = view.activeRange {
-        view.layoutManager?.removeTemporaryAttribute(.backgroundColor, forCharacterRange: old)
-      }
-      view.active = active
-      view.activeRange = active.flatMap { id in article.marks.first { $0.id == id }?.range }
-      if let range = view.activeRange {
-        view.layoutManager?.addTemporaryAttribute(
-          .backgroundColor, value: NSColor(accent).withAlphaComponent(0.17),
-          forCharacterRange: range)
-      }
-    }
+    view.updateLookup(active, reset: marksChanged)
     scroll.reduceMotion = reduceMotion
     if let jump, jump.articleID == article.id, view.lastJump != jump {
       view.lastJump = jump
@@ -311,11 +301,56 @@ struct ReadingText: NSViewRepresentable {
     var ink: Color?
     var knownMarks = [ReadingMark]()
     var fontSize: Double = 0
-    var active: UUID?
-    var activeRange: NSRange?
+    private var active: ReadingMark?
+    private var highlighted: [NSRange] = []
+    private var selectedLookup: NSRange?
     var lastJump: ReadingJump?
     var choose: ((NSRange) -> Void)?
     private var pending: Int?
+
+    fileprivate func updateLookup(_ mark: ReadingMark?, reset: Bool) {
+      guard reset || active != mark else { return }
+      if reset { highlighted = [] }
+      let dismissSelection =
+        active != mark && selectedLookup != nil && selectedLookup != mark?.range
+      active = mark
+      if dismissSelection {
+        setSelectedRange(NSRange(location: selectedRange().location, length: 0))
+      }
+      updateHighlight()
+    }
+
+    override func setSelectedRanges(
+      _ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool
+    ) {
+      super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+      selectedLookup = nil
+      updateHighlight()
+    }
+
+    private func updateHighlight() {
+      guard let ink, let manager = layoutManager, let text = textStorage?.mutableString
+      else { return }
+      var ranges = selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
+      if let selectedLookup {
+        ranges = [selectedLookup]
+      } else if ranges.isEmpty, let active {
+        ranges = [active.range]
+      }
+      guard ranges != highlighted else { return }
+      for old in highlighted where old.upperBound <= text.length {
+        manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: old)
+      }
+      highlighted = ranges
+      let color = NSColor(ink).withAlphaComponent(0.17)
+      // Do not fill the empty space after a line break or between paragraphs.
+      for range in ranges where range.upperBound <= text.length {
+        text.enumerateSubstrings(in: range, options: [.byLines, .substringNotRequired]) {
+          _, line, _, _ in
+          manager.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: line)
+        }
+      }
+    }
 
     var measure: CGFloat? {
       didSet {
@@ -379,13 +414,22 @@ struct ReadingText: NSViewRepresentable {
         guard let offset else { return }
         let hits = knownMarks.filter { NSLocationInRange(offset, $0.range) }
         if !hits.isEmpty {
-          let next = hits.firstIndex(where: { $0.id == active }).map { ($0 + 1) % hits.count } ?? 0
+          let next =
+            hits.firstIndex(where: { $0.id == active?.id }).map { ($0 + 1) % hits.count } ?? 0
           choose?(hits[next].range)
           return
         }
       }
       let initial = selected.length > 0 ? selected : NSRange(location: offset ?? 0, length: 1)
-      if let range = ReadingText.wordRange(initial, in: string) { choose?(range) }
+      if let range = ReadingText.wordRange(initial, in: string) {
+        if selected.length > 0, selectedRanges.count == 1 {
+          // Show the complete words used for lookup without moving the copy
+          // range or the anchor for the next Shift-arrow.
+          selectedLookup = range
+          updateHighlight()
+        }
+        choose?(range)
+      }
     }
   }
 
