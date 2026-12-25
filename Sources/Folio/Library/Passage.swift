@@ -9,6 +9,8 @@ struct Passage<Actions: View>: View {
   var compact = false
   @ViewBuilder let actions: Actions
 
+  private var framed: Bool { !compact && !example.isEmpty }
+
   var body: some View {
     HStack(alignment: .top, spacing: compact ? 8 : 11) {
       if !example.isEmpty {
@@ -35,6 +37,13 @@ struct Passage<Actions: View>: View {
     }
     .textSelection(.enabled)
     .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.vertical, framed ? 14 : 0)
+    .background {
+      if framed {
+        // Borrow the page margins so the quotation keeps its original line breaks.
+        PassageGlass().padding(.horizontal, -16).allowsHitTesting(false)
+      }
+    }
   }
 
   private var attribution: some View {
@@ -58,6 +67,40 @@ struct Passage<Actions: View>: View {
         }
       }.buttonStyle(.plain).foregroundStyle(accent)
     }.font(.system(size: 13, weight: .medium))
+  }
+}
+
+private struct PassageGlass: View {
+  @Environment(\.benchGlass) private var glass
+  @Environment(\.benchTheme) private var theme
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
+    if #available(macOS 26, *), glass.level > 0, contrast != .increased {
+      let dark = scheme == .dark
+      let sheen = Color.white.opacity((dark ? 0.20 : 0.75) * glass.backingOpacity)
+      Color.clear.glassEffect(.clear, in: shape)
+        .opacity(0.65)
+        .overlay {
+          shape.fill(
+            LinearGradient(
+              colors: [sheen, sheen.opacity(0.35)], startPoint: .topLeading,
+              endPoint: .bottomTrailing))
+          shape.strokeBorder(
+            LinearGradient(
+              colors: [
+                .white.opacity(dark ? 0.42 : 0.90), .white.opacity(0.10),
+                .white.opacity(dark ? 0.22 : 0.62),
+              ],
+              startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(dark ? 0.15 : 0.09), radius: 8, y: 3)
+    } else {
+      shape.fill(theme.paper(scheme))
+        .strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.14), lineWidth: 1)
+    }
   }
 }
 
