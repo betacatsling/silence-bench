@@ -24,6 +24,59 @@ final class ComponentLayoutTests: XCTestCase {
     }
   }
 
+  @MainActor func testPassageInterpolatesMeasuredLineLayoutsInBothDirections() {
+    let sentence = "At low **tide** we walked out to the lighthouse."
+    func size(_ progress: CGFloat) -> CGSize {
+      measure(
+        PassageLayout(progress: progress) {
+          ExampleSentence(text: sentence).font(.system(size: 23, design: .serif))
+            .fixedSize(horizontal: false, vertical: true).frame(width: 600)
+          ExampleSentence(text: sentence).font(.system(size: 23, design: .serif))
+            .fixedSize(horizontal: false, vertical: true).frame(width: 270)
+        })
+    }
+    let words = size(0)
+    let reading = size(1)
+    XCTAssertGreaterThan(reading.height, words.height)
+    for progress: CGFloat in [0.25, 0.5, 0.75, 0.5, 0.25] {
+      let frame = size(progress)
+      XCTAssertEqual(frame.width, 600 - 330 * progress, accuracy: 1)
+      XCTAssertEqual(
+        frame.height, words.height + (reading.height - words.height) * progress, accuracy: 1)
+    }
+  }
+
+  func testDividerReflowAndModeSwitchShareTheOutgoingLayout() {
+    let start = PassageFrame(reading: false, width: 605)
+    let wrapped = PassageFrame(reading: false, width: 493)
+    let lookup = PassageFrame(reading: true, width: 319)
+    var frames = PassageFrames(first: start, second: start)
+    let live = PassageFrame(reading: false, width: 598)
+    frames.move(to: live, rewrapped: false)
+    XCTAssertEqual(frames.visible, live)
+    XCTAssertFalse(frames.showingSecond)
+    for next in [wrapped, start, wrapped, lookup, wrapped, lookup, start] {
+      let old = frames.visible
+      let previousLayer = frames.showingSecond
+      frames.move(to: next)
+      XCTAssertEqual(frames.visible, next)
+      XCTAssertEqual(previousLayer ? frames.second : frames.first, old)
+      frames.move(to: next)
+      XCTAssertNotEqual(frames.showingSecond, previousLayer, "Do not restart an unchanged layout")
+    }
+  }
+
+  func testPassageTranslationAndWrappedLinesDoNotOverprintEachOther() {
+    XCTAssertEqual(PassageMotion.lowerOpacity(0), 0)
+    XCTAssertEqual(PassageMotion.lowerOpacity(1), 1)
+    for step in 0...100 {
+      let progress = Double(step) / 100
+      let page = PassageMotion.lowerOpacity(progress)
+      let lookup = PassageMotion.lowerOpacity(1 - progress)
+      XCTAssertEqual(page * lookup, 0)
+    }
+  }
+
   @MainActor func testHeadwordWrapsInNarrowInspector() {
     let phrase = "a long phrase that would not fit into the inspector on one line"
     let narrow = measure(Headword(phrase, size: .compact).frame(width: 200))

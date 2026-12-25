@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Use the same short, non-overshooting curve for a given distance throughout the app.
-/// Only the moving property gets an animation. Text, selection and hit areas change immediately.
+/// Scope animations to moving elements. Selection and hit areas change immediately.
 enum Motion {
   case feedback, selection, sidebar, pane
 
@@ -10,7 +10,7 @@ enum Motion {
     case .feedback: 0.115
     case .selection: 0.17
     case .sidebar: 0.20
-    case .pane: 0.225
+    case .pane: 0.28
     }
   }
 

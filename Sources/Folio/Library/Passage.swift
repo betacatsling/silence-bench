@@ -7,6 +7,11 @@ struct Passage<Actions: View>: View {
   let example: String
   let translation: String
   var compact = false
+  @Environment(\.passageMotion) private var motion
+  private var actionOffset: CGFloat { motion?.offset ?? 0 }
+  private var caption: PassageCaption {
+    PassageCaption(visibility: motion?.visible == false ? 0 : 1)
+  }
   @ViewBuilder let actions: Actions
 
   private var framed: Bool { !compact && !example.isEmpty }
@@ -20,9 +25,16 @@ struct Passage<Actions: View>: View {
       }
       VStack(alignment: .leading, spacing: compact ? 7 : 9) {
         if !example.isEmpty {
-          ExampleSentence(text: example)
-            .font(.system(size: compact ? 18 : 23, design: .serif))
-            .lineSpacing(6).fixedSize(horizontal: false, vertical: true)
+          let sentence = ExampleSentence(text: example)
+          Group {
+            if let motion {
+              sentence.textRenderer(PassageLines(visibility: motion.visible ? 1 : 0))
+            } else {
+              sentence
+            }
+          }
+          .font(.system(size: compact ? 18 : 23, design: .serif))
+          .lineSpacing(6).fixedSize(horizontal: false, vertical: true)
         } else {
           // With no quotation, the source can be a heading such as “Translation”.
           attribution
@@ -31,15 +43,16 @@ struct Passage<Actions: View>: View {
           Text(translation).font(.system(size: compact ? 14 : 15.5))
             .foregroundStyle(.primary.opacity(0.73))
             .lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+            .modifier(caption)
         }
-        if !example.isEmpty { attribution }
+        if !example.isEmpty { attribution.modifier(caption) }
       }
     }
     .textSelection(.enabled)
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.vertical, framed ? 14 : 0)
     .background {
-      if framed {
+      if framed && motion == nil {
         // Borrow the page margins so the quotation keeps its original line breaks.
         PassageGlass().padding(.horizontal, -16).allowsHitTesting(false)
       }
@@ -57,7 +70,9 @@ struct Passage<Actions: View>: View {
           .fixedSize(horizontal: false, vertical: true).help(source)
       }
       Spacer(minLength: 0)
-      if !example.isEmpty { Pronunciation(text: example, sentence: true) }
+      if !example.isEmpty {
+        Pronunciation(text: example, sentence: true).offset(x: actionOffset)
+      }
       Group(subviews: actions) { links in
         if !links.isEmpty {
           if !example.isEmpty {
@@ -65,12 +80,12 @@ struct Passage<Actions: View>: View {
           }
           HStack(spacing: 6) { links }.fixedSize()
         }
-      }.buttonStyle(.plain).foregroundStyle(accent)
+      }.buttonStyle(.plain).foregroundStyle(accent).offset(x: actionOffset)
     }.font(.system(size: 13, weight: .medium))
   }
 }
 
-private struct PassageGlass: View {
+struct PassageGlass: View {
   @Environment(\.benchGlass) private var glass
   @Environment(\.benchTheme) private var theme
   @Environment(\.colorScheme) private var scheme

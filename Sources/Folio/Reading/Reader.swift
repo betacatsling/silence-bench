@@ -21,6 +21,9 @@ struct Reader<Words: View, Detail: View>: View {
   @LocalState private var query = ""
   @LocalState private var directoryOpen = false
   @LocalState private var inspector = true
+  // A newly mounted inspector needs the outgoing mode even after the parent
+  // finished updating. Never reuse the last quote when switching words.
+  @LocalState private var passageChange: (from: PassageSelection, to: PassageSelection)?
   @LocalState private var picked: ReadingMark?
   @LocalState private var pickedArticle: UUID?
   @FocusState private var focused: Bool
@@ -36,12 +39,19 @@ struct Reader<Words: View, Detail: View>: View {
 
   var body: some View {
     let mark = selected
+    let selection = PassageSelection(
+      reading: article != nil, entry: article == nil ? store.selection : mark?.entryID,
+      mark: mark?.id)
+    let previous = selection == passageChange?.to ? passageChange?.from : passageChange?.to
+    let origin = displayed.flatMap { article in
+      mark.map { PassageOrigin(article: article, mark: $0, previous: previous) }
+    }
     ReadingSplit(
       reading: article != nil, inspecting: inspector && mark != nil, sidebarHidden: sidebarHidden
     ) {
       if !store.studying { words }
     } detail: {
-      if !store.studying { detail }
+      if !store.studying { detail.environment(\.passageOrigin, origin) }
     } text: {
       if let displayed {
         VStack(spacing: 0) {
@@ -60,9 +70,10 @@ struct Reader<Words: View, Detail: View>: View {
             jump = ReadingJump(articleID: displayed.id, range: mark.range, indicate: true)
           },
           finish: { picked = nil }
-        ).id(mark.id)
+        ).environment(\.passageOrigin, origin).id(mark.id)
       }
     }
+    .onChange(of: selection, initial: true) { old, new in passageChange = (old, new) }
     .overlay(alignment: .topLeading) {
       if article != nil || showsTabs {
         let left = inset + leading

@@ -73,23 +73,7 @@ struct WordInspector: View {
           ContextMeaning(entry: entry).textSelection(.enabled)
         }
         if let entry {
-          let original =
-            !article.path.isEmpty && entry[Entry.sourcePathKey] == article.path
-            && entry[.example].contains("**" + surface + "**")
-          let scene = article.scene(at: mark.range.location)
-          Passage(
-            source: saved?.source ?? (scene.isEmpty ? article.title : scene),
-            example: saved?.example ?? (original ? entry[.example] : source.example),
-            translation: saved?.translation ?? source.translation
-          ) {
-            Button {
-              store.showVocabulary(article, selected: entry.id)
-            } label: {
-              Label(L("词汇", "Words"), systemImage: "list.bullet")
-            }
-            .help(L("在词汇列表中显示这个词", "Show this entry in the word list"))
-            .accessibilityIdentifier("folio.passage.vocabulary")
-          }
+          EntryPassage(entry: entry, points: store.origins(entry), inspector: true)
         }
         if let saved {
           NotebookFields(word: term, source: saved, showExample: entry == nil)

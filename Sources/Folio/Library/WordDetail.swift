@@ -18,6 +18,8 @@ struct WordDetail<Content: View>: View {
   var body: some View {
     TextColumn {
       document
+        .scrollClipDisabled(layout == .inspector)
+        .clipShape(WordViewport(extraWidth: columns?.detail ?? 0))
     }
     .environment(\.textColumnWidth, measure)
   }
@@ -35,10 +37,10 @@ struct WordDetail<Content: View>: View {
             usesPreview: layout == .standard
           ).id(word)
         }
-        .frame(maxWidth: contentWidth, alignment: .leading)
+        .frame(maxWidth: contentWidth, alignment: .topLeading)
         .padding(.horizontal, padding)
         .padding(.vertical, 18)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .top)
       }
     }
   }
@@ -238,5 +240,17 @@ private struct WordSelectionBackground: NSViewRepresentable {
       row?.selectionHighlightStyle = previous
       row = nil
     }
+  }
+}
+
+/// The inspector is already narrow when the quote starts to shrink.
+/// Clip vertical scrolling, but leave space for the outgoing line on the right.
+private struct WordViewport: Shape {
+  let extraWidth: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    Path(
+      CGRect(origin: rect.origin, size: CGSize(width: rect.width + extraWidth, height: rect.height))
+    )
   }
 }

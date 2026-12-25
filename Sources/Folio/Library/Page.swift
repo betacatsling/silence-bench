@@ -1,13 +1,9 @@
 import SwiftUI
 
 struct Page: View {
-  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   let entry: Entry
   var studying = false
-  var original: URL? {
-    SourceLinks.resolve(entry[Entry.sourcePathKey], book: entry.book)
-  }
   var body: some View {
     VStack(alignment: .leading, spacing: 24) {
       EntryHeading(entry: entry, source: entry[.group].isEmpty ? entry.book : entry[.group])
@@ -18,49 +14,7 @@ struct Page: View {
       if !entry[.example].isEmpty || !entry[.scene].isEmpty || !entry[.source].isEmpty
         || !entry[.translation].isEmpty || !points.isEmpty
       {
-        Passage(
-          source: [entry[.source], entry[.scene]].filter { !$0.isEmpty }.joined(separator: "  ›  "),
-          example: entry[.example], translation: entry[.translation]
-        ) {
-          if !points.isEmpty {
-            if points.count == 1, let point = points.first {
-              Button {
-                store.openReading(point)
-              } label: {
-                PassageReadLabel()
-              }.help(L("在原文中查看", "Show in text")).accessibilityIdentifier("folio.passage.read")
-            } else {
-              let title = L("原文 \(points.count) 处", "Show in text · \(points.count)")
-              Menu {
-                ForEach(Array(points.enumerated()), id: \.offset) { index, point in
-                  if let article = store.article(point.articleID),
-                    let mark = article.marks.first(where: { $0.id == point.markID })
-                  {
-                    Button(
-                      "\(index+1) · \(article.title)  \(article.scene(at:mark.range.location))"
-                    ) {
-                      store.openReading(point)
-                    }
-                  }
-                }
-              } label: {
-                HStack(spacing: 2) {
-                  PassageReadLabel()
-                  Text(verbatim: String(points.count))
-                }
-              }.fixedSize().help(title).accessibilityLabel(title)
-            }
-          }
-          if let original {
-            Button {
-              NSWorkspace.shared.open(original)
-            } label: {
-              Image(systemName: "arrow.up.forward.square").foregroundStyle(accent)
-                .frame(width: 24, height: 24).contentShape(Rectangle())
-                .accessibilityLabel(L("打开原文", "Open source"))
-            }.buttonStyle(.plain).help(L("打开原文", "Open source"))
-          }
-        }
+        EntryPassage(entry: entry, points: points)
       }
       if !studying,
         let saved = store.library.notebook?[entry.word.normal]?.saved(store.notebookSource(entry))
