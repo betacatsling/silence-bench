@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NotebookAction: View {
+  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   let word: String
   var source: NotebookExcerpt?

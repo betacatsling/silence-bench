@@ -33,14 +33,15 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
         preferredList: listWidth + drag)
       let bodyWidth = inspecting ? max(0, width - side - 1) : width
       let split = reading ? bodyWidth : list
-      let paper = Color(nsColor: .textBackgroundColor)
 
       ZStack(alignment: .leading) {
         PaneMotion(reading: false, sidebarHidden: sidebarHidden, destination: inset) {
           words.environment(\.columnWidth, list)
             .frame(width: list, height: geo.size.height)
             .frame(width: listCanvas, alignment: .leading)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background {
+              PanePaper(width: geo.size.width, x: inset, hidden: sidebarHidden, list: true)
+            }
         }
         .frame(width: listCanvas, height: geo.size.height)
         .offset(x: inset)
@@ -56,7 +57,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
             .environment(\.textColumnWidth, layout.article)
             .frame(width: bodyWidth, height: geo.size.height)
             .frame(width: geo.size.width, alignment: .leading)
-            .background(paper)
+            .background { PanePaper(width: geo.size.width, x: inset, hidden: sidebarHidden) }
         }
         .frame(width: geo.size.width, height: geo.size.height)
         .offset(x: inset)
@@ -81,10 +82,13 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
           .environment(\.columnWidth, max(0, width - split - 1))
           .environment(\.readingColumn, reading)
           .frame(width: width, height: geo.size.height, alignment: .leading)
-          .background(paper)
+          .background {
+            PanePaper(
+              width: geo.size.width, x: inset + split, hidden: sidebarHidden,
+              reading: reading, inspecting: reading && inspecting)
+          }
           .overlay(alignment: .leading) {
             Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
-              .background(paper)
           }
         }
         .frame(width: width, height: geo.size.height)
@@ -126,5 +130,36 @@ extension View {
       .accessibilityHidden(!active || !interactive)
       .transition(.identity)
       .transaction { $0.animation = nil }
+  }
+}
+
+/// Keep artwork in window coordinates, including while reversing a slide.
+/// Each opaque panel clips its own copy, so outgoing text cannot bleed through.
+private struct PanePaper: View {
+  let width: CGFloat
+  let x: CGFloat
+  let hidden: Bool
+  var list = false
+  var reading = false
+  var inspecting = false
+  @Environment(\.benchTheme) private var theme
+  @Environment(\.customBackdrop) private var custom
+  @Environment(\.backgroundStrength) private var strength
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  var body: some View {
+    if strength > 0, contrast != .increased, custom != nil || theme.artwork != nil {
+      GeometryReader { size in
+        PaneMotion(reading: reading, inspecting: inspecting, sidebarHidden: hidden, destination: -x)
+        {
+          BenchPaper(list: list)
+        }
+        .frame(width: width, height: size.size.height)
+        .offset(x: -x)
+      }
+      .clipped().allowsHitTesting(false).accessibilityHidden(true)
+    } else {
+      BenchPaper(list: list)
+    }
   }
 }

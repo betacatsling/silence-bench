@@ -1,7 +1,5 @@
 import SwiftUI
 
-let launchTint = Color(red: 0.01, green: 0.45, blue: 0.44)
-
 struct ActionStyle: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
   var prominent = true

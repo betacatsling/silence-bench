@@ -42,7 +42,7 @@ final class Store: NSObject, ObservableObject {
   override convenience init() { self.init(folder: Library.folder, studyDefaults: .standard) }
   init(folder: URL, studyDefaults: UserDefaults? = nil) {
     repository = LibraryRepository(folder: folder)
-    settings = AppSettings(defaults: studyDefaults ?? .standard)
+    settings = AppSettings(defaults: studyDefaults ?? .standard, folder: folder)
     history = StudyHistory(defaults: studyDefaults)
     super.init()
     if let failure = repository.loadError {

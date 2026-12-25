@@ -134,6 +134,7 @@ struct ToolMenu<Content: View>: View {
 }
 
 struct LabeledAction: View {
+  @Environment(\.benchAccent) private var accent: Color
   let symbol: String
   let title: String
   var role: SurfaceRole = .neutral

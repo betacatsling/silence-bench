@@ -22,6 +22,7 @@ struct QA {
   func button(_ item: AXUIElement, _ name: String) -> AXUIElement? {
     if get(item, "AXRole") as? String == "AXButton",
       get(item, "AXTitle") as? String == name || get(item, "AXDescription") as? String == name
+        || get(item, "AXIdentifier") as? String == name
     {
       return item
     }
@@ -140,20 +141,28 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     // Cold starts can take longer than a fixed sleep. Do not send input until
     // Launch Services and accessibility both identify the disposable app.
     var target: QA?
+    var activated = false
     for _ in 0..<100 {
       if let app = NSRunningApplication(processIdentifier: pid),
         app.bundleIdentifier?.hasPrefix("local.SilenceBench.Motion.") == true,
         app.bundleIdentifier?.hasSuffix(".FolioQA") == true,
-        app.isFinishedLaunching, (try? QA(app: app).window()) != nil
+        app.isFinishedLaunching
       {
-        target = QA(app: app)
-        break
+        // A new window can be off the current Space. Bring up only the
+        // verified disposable process before asking AX for its windows.
+        if !activated {
+          activated = app.activate(options: [.activateAllWindows])
+        }
+        let qa = QA(app: app)
+        if (try? qa.window()) != nil {
+          target = qa
+          break
+        }
       }
       try await pause(100)
     }
     guard let qa = target else { throw Failure("QA window did not become ready") }
     let screen = NSScreen.screens[index]
-    qa.app.activate(options: [])
     try await pause(350)
     let out = URL(fileURLWithPath: args[5], isDirectory: true)
     // Resizing or toggling the sidebar can correct a stale launch appearance.
@@ -161,6 +170,10 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     try await checkLaunch(qa, out)
     // AppKit may finish changing display scale after the first size request.
     for _ in 0..<3 {
+      if (try? qa.window()) == nil {
+        qa.app.activate(options: [.activateAllWindows])
+        try await pause(350)
+      }
       try qa.resize(width, height, screen: screen)
       try await pause(450)
       var actual = CGSize.zero
@@ -170,6 +183,10 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       {
         break
       }
+    }
+    if (try? qa.window()) == nil {
+      qa.app.activate(options: [.activateAllWindows])
+      try await pause(350)
     }
     // Refresh the accessibility tree before locating nested hosting views.
     try qa.press("隐藏边栏")
@@ -255,8 +272,17 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       throw delegate.error ?? Failure("Recording failed to start")
     }
     var events = [String]()
+    // Reserve a full transition plus settled frames on either side.
+    var delay = 350
     func action(_ label: String, _ button: String, reverse: String? = nil) async throws {
-      try await pause(550)
+      try await pause(delay)
+      switch label {
+      case "hide", "show", "reverse", "read", "words", "closeInspector", "openInspector",
+        "reverseInspector", "previewWords", "previewRead":
+        delay = 420
+      case "search", "escape", "library", "study", "themes": delay = 360
+      default: delay = 270
+      }
       events.append("\(Int((CACurrentMediaTime()-start)*1000)) \(label)")
       switch label {
       case "all", "stars", "otherBook", "coast", "chapter": try qa.selectRow(button)
@@ -272,6 +298,13 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     if settings {
       try await action("previewWords", "词汇")
       try await action("previewRead", "阅读")
+      try await action("themes", "主题")
+      let profile = try String(contentsOf: dir.appendingPathComponent("theme"), encoding: .utf8)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      let original = ["fit", "fill"].contains(profile) ? "iris" : profile
+      let alternate = original == "silk" ? "mist" : "silk"
+      try await action("theme-" + alternate, "theme." + alternate)
+      try await action("theme-" + original, "theme." + original)
       try await action("audio", "发音")
       try await action("dictionary", "词典")
       try await action("shortcuts", "快捷键")

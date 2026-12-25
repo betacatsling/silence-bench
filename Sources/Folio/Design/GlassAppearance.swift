@@ -1,12 +1,5 @@
 import SwiftUI
 
-let accent = Color(
-  nsColor: NSColor(name: nil) { appearance in
-    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-      ? NSColor(srgbRed: 0.30, green: 0.83, blue: 0.79, alpha: 1)
-      : NSColor(srgbRed: 0.02, green: 0.42, blue: 0.43, alpha: 1)
-  })
-
 /// The slider changes the backing fill. SwiftUI owns the optics of each material.
 struct GlassAppearance: Equatable, Sendable {
   static let defaultLevel = 0.6
@@ -47,16 +40,18 @@ enum SurfaceRole {
 }
 
 private struct ControlSurface<S: InsettableShape>: ViewModifier {
+  @Environment(\.benchAccent) private var accent: Color
   let role: SurfaceRole
   let shape: S
   let interactive: Bool
+  @Environment(\.benchTheme) private var theme
   @Environment(\.benchGlass) private var glass
   @Environment(\.isEnabled) private var enabled
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorSchemeContrast) private var contrast
 
   private var fill: Color {
-    role == .primary ? launchTint : Color(nsColor: .controlBackgroundColor)
+    role == .primary ? theme.button : Color(nsColor: .controlBackgroundColor)
   }
 
   @available(macOS 26.0, *)
@@ -66,7 +61,7 @@ private struct ControlSurface<S: InsettableShape>: ViewModifier {
     let variant: Glass = glass.isClear && role != .primary ? .clear : .regular
     let tint: Color? =
       switch role {
-      case .primary: launchTint
+      case .primary: theme.button
       case .accent: accent.opacity(0.08)
       case .neutral: nil
       }

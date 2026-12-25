@@ -14,11 +14,21 @@ final class MotionTests: XCTestCase {
   }
 
   @MainActor func testSelectionLimitsDisplacementAcrossTwoRefreshes() throws {
+    try checkSteps(.selection, distance: (ReadingTabs.width - 6) / 2, maximum: 16)
+  }
+
+  @MainActor func testInspectorLimitsNewDisplacementOnReversal() throws {
+    try checkSteps(.pane, distance: 465, maximum: 465 * 0.24 + 4, firstFrame: 4.5)
+  }
+
+  @MainActor private func checkSteps(
+    _ motion: Motion, distance: CGFloat, maximum: CGFloat, firstFrame: CGFloat? = nil
+  ) throws {
     _ = NSApplication.shared
     guard let screen = NSScreen.main else { throw XCTSkip("Requires a display") }
     let layer = CALayer()
-    let distance = (ReadingTabs.width - 6) / 2
-    Motion.selection.slide(layer, from: 0, to: distance, on: screen, animated: true, stretch: true)
+    motion.slide(
+      layer, from: 0, to: distance, on: screen, animated: true, stretch: motion == .selection)
     let key = try XCTUnwrap(layer.animationKeys()?.first)
     let group = try XCTUnwrap(layer.animation(forKey: key) as? CAAnimationGroup)
     XCTAssertEqual(group.fillMode, .backwards)
@@ -51,7 +61,8 @@ final class MotionTests: XCTestCase {
       return position(at: min(1, t + gap)) - position(at: t)
     }
     XCTAssertGreaterThanOrEqual(steps.min()!, 0)
-    XCTAssertLessThan(steps.max()!, 16)
+    if let firstFrame { XCTAssertLessThan(position(at: gap / 2), firstFrame) }
+    XCTAssertLessThan(steps.max()!, maximum)
     XCTAssertEqual(position(at: 1), distance, accuracy: 0.01)
   }
 
@@ -114,6 +125,42 @@ final class MotionTests: XCTestCase {
     XCTAssertEqual(activeSlides(), 2)
     update(false, x: 921, reduced: true)
     XCTAssertEqual(activeSlides(), 0)
+  }
+
+  @MainActor func testThemeUpdatesWithoutMovingPane() throws {
+    _ = NSApplication.shared
+    guard NSScreen.main != nil else { throw XCTSkip("Requires a display") }
+    let image = NSImage(size: NSSize(width: 20, height: 10))
+    let panel = PaneMotion(reading: false, sidebarHidden: false, destination: 222) { Color.clear }
+    func content(_ theme: BenchTheme, fit: Bool) -> some View {
+      panel.environment(\.benchTheme, theme).environment(\.fitBackground, fit)
+        .environment(\.customBackdrop, fit ? image : nil)
+        .environment(\.backgroundStrength, fit ? 0.8 : 0.4)
+    }
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
+      styleMask: .borderless, backing: .buffered, defer: false)
+    let view = NSHostingView(rootView: content(.vigil, fit: false))
+    window.contentView = view
+    func host(_ root: NSView) -> PaneMotion<Color>.Host? {
+      if let item = root as? PaneMotion<Color>.Host { return item }
+      for subview in root.subviews {
+        if let item = host(subview) { return item }
+      }
+      return nil
+    }
+    view.layoutSubtreeIfNeeded()
+    let pane = try XCTUnwrap(host(view))
+    XCTAssertEqual(pane.root.rootView.values.benchTheme, .vigil)
+    view.rootView = content(.iris, fit: true)
+    view.layoutSubtreeIfNeeded()
+    XCTAssertTrue(host(view) === pane)
+    let values = pane.root.rootView.values
+    XCTAssertEqual(values.benchTheme, .iris)
+    XCTAssertTrue(values.fitBackground)
+    XCTAssertTrue(values.customBackdrop === image)
+    XCTAssertFalse((pane.layer?.animationKeys() ?? []).contains { $0.hasPrefix("bench.slide.") })
+    XCTAssertEqual(values.backgroundStrength, 0.8)
   }
 
   func testTextColumnsFitEverySidebarStateAndStillRespondToResizing() {

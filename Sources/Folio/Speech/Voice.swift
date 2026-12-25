@@ -83,6 +83,7 @@ private actor SpeechEngine {
 }
 
 struct SpokenExample: View {
+  @Environment(\.benchAccent) private var accent: Color
   let text: String
   var centered = false
   var compact = false
@@ -117,6 +118,7 @@ struct SpokenExample: View {
 }
 
 struct Pronunciation: View {
+  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var settings: AppSettings
   @EnvironmentObject private var voice: VoicePlayer
   let text: String

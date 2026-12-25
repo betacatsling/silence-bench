@@ -48,6 +48,11 @@ private struct FolioWindows: Scene {
       .environmentObject(settings)
       .environmentObject(store.voicePlayer)
       .environment(\.locale, settings.uiLocale)
+      .environment(\.benchTheme, settings.theme)
+      .environment(\.backgroundStrength, settings.backgroundStrength)
+      .environment(\.customBackdrop, settings.useCustomBackground ? settings.backgroundImage : nil)
+      .environment(\.fitBackground, settings.fitBackground)
+      .modifier(ThemeTint(theme: settings.theme))
       .preferredColorScheme(settings.colorScheme)
       .modifier(GlassTheme(level: settings.glassLevel))
   }

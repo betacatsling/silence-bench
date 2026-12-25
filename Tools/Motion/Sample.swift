@@ -1,5 +1,22 @@
 import AVFoundation
 
+/// The image cases use the Iris palette, with different image scaling.
+enum MotionTheme: String, CaseIterable {
+  case classic, parchment, iris, mist, vigil, silk, fit, fill
+
+  var palette: MotionTheme { self == .fit || self == .fill ? .iris : self }
+
+  // Choose a channel pair that separates this accent from its paper.
+  func tint(red: Int, green: Int, blue: Int) -> Int {
+    switch self {
+    case .silk: red - green
+    case .parchment: red - blue
+    case .iris, .fit, .fill: blue - green
+    case .mist, .classic, .vigil: green - red
+    }
+  }
+}
+
 /// Input is a single window, recorded at one pixel per point.
 /// Keep landmarks, not full images, so long tests can be streamed.
 struct Sample {
@@ -15,7 +32,11 @@ struct Sample {
   let ink: [UInt8]
   let headingX, wordX, sentenceY, noteY, firstRowY: Int
 
-  init?(_ sample: CMSampleBuffer) {
+  let selectedTheme: MotionTheme?
+  let imageLayout: MotionTheme?
+  let paper: [UInt8]
+
+  init?(_ sample: CMSampleBuffer, theme: MotionTheme = .classic) {
     guard let image = sample.imageBuffer else { return nil }
     let w = CVPixelBufferGetWidth(image)
     let h = CVPixelBufferGetHeight(image)
@@ -28,7 +49,10 @@ struct Sample {
     let p = CVPixelBufferGetBaseAddress(image)!.assumingMemoryBound(to: UInt8.self)
     let pitch = CVPixelBufferGetBytesPerRow(image)
     func green(_ x: Int, _ y: Int) -> Int { Int(p[y * pitch + x * 4 + 1]) }
-    func tint(_ x: Int, _ y: Int) -> Int { green(x, y) - Int(p[y * pitch + x * 4 + 2]) }
+    func tint(_ x: Int, _ y: Int) -> Int {
+      let i = y * pitch + x * 4
+      return theme.tint(red: Int(p[i + 2]), green: Int(p[i + 1]), blue: Int(p[i]))
+    }
 
     // Sample the paper on a grid, avoiding the title bar and window corners.
     // A launch argument alone does not guarantee either window applied the theme.
@@ -58,6 +82,23 @@ struct Sample {
     ink = cells
 
     if w < 800 {
+      paper = []
+      // Each selected preview has a high-contrast two-point outline.
+      var selected = [MotionTheme]()
+      for (index, choice) in MotionTheme.allCases.prefix(6).enumerated() {
+        let x = w / 2 + (index % 3 - 1) * 150
+        let y = 148 + (index / 3) * 108
+        let edge = (-1...1).map { foreground(x, y + $0) }.min()!
+        if foreground(x, y + 6) - edge > 80 { selected.append(choice) }
+      }
+      selectedTheme = selected.count == 1 ? selected[0] : nil
+      if h >= 460 && (theme == .fit || theme == .fill) {
+        // macOS removes the accent when this window is inactive.
+        let contrast = foreground(402, 444) - foreground(335, 444)
+        imageLayout = abs(contrast) > 15 ? (contrast > 0 ? .fill : .fit) : nil
+      } else {
+        imageLayout = nil
+      }
       // The preview pill brightens the landscape in dark mode and
       // darkens it in light mode. Track the native toolbar separately.
       tab = Self.center((w / 2 - 74)..<(w / 2 + 33)) { x in
@@ -102,6 +143,19 @@ struct Sample {
       return
     }
     settingsTab = -1
+    selectedTheme = nil
+    imageLayout = nil
+    // The lower-right motif stays at a fixed window position as the text moves.
+    var corner = [UInt8]()
+    for y in stride(from: h - 150, to: h - 10, by: 4) {
+      for x in stride(from: w - 184, to: w - 16, by: 4) {
+        // Mask the antialiased edges around moving text as well as the ink.
+        let nearby = min(
+          foreground(x - 2, y), foreground(x + 2, y), foreground(x, y - 2), foreground(x, y + 2))
+        corner.append(nearby < 164 ? 0 : UInt8(foreground(x, y)))
+      }
+    }
+    paper = corner
     // The second chapter occupies a previously blank sidebar row. Compare
     // to the background on its own scanline even in a dimmed window.
     var chapterInk = 0
@@ -110,44 +164,64 @@ struct Sample {
       for x in 26...115 where abs(green(x, y) - background) > 28 { chapterInk += 1 }
     }
     chaptersVisible = chapterInk > 30
-    // Both appearances desaturate the teal action buttons when inactive.
-    let buttonTint = 21
-    side = (0..<360).last { tint($0, 73) > buttonTint } ?? 0
-    tab = Self.center(128..<min(510, w)) { x in
-      // H.264 chroma subsampling can split a single moving pill down the
-      // middle. Average a narrow strip before finding the contiguous run.
-      var sum = 0
-      for i in (x - 2)...(x + 2) {
-        sum += tint(i, 17) + tint(i, 18) + tint(i, 19)
-      }
-      return isDark ? sum > 120 && green(x, 18) > 67 : sum > 45 && green(x, 18) < 246
+    func primary(_ x: Int, _ y: Int) -> Bool {
+      tint(x, y) > 22 && green(x, y) < 176 && green(x, y) > 30
     }
-    star = ((w - 90)..<(w - 4)).last { tint($0, 27) > 20 } ?? -1
-    studyButton = ((w / 2 - 155)..<(w / 2 + 155)).filter { tint($0, h - 49) > buttonTint }.count
+    side = (0..<360).last { primary($0, 73) } ?? 0
+    tab = Self.center(max(128, side + 20)..<min(510, w)) { x in
+      // The top of the moving lens is brighter than dark glass and darker
+      // than light glass, even on palettes without any teal.
+      let edge = (foreground(x, 11) + foreground(x, 12)) / 2
+      let inner = (foreground(x, 17) + foreground(x, 18) + foreground(x, 19)) / 3
+      return edge - inner > 10 && inner > 115
+    }
+    // The glass rim is one pixel wide. The two arms of the star have
+    // adjacent strokes on this scanline, independent of the accent.
+    star =
+      ((w - 64)..<(w - 6)).last {
+        foreground($0, 27) < 160 && foreground($0 - 1, 27) < 160
+      } ?? -1
+    studyButton = ((w / 2 - 155)..<(w / 2 + 155)).filter { primary($0, h - 49) }.count
     libraryButton = (94..<173).first { x in (19...35).contains { foreground(x, $0) < 180 } } ?? -1
 
-    // A continuous rule contrasts with the surrounding paper at every
-    // sampled height. A hidden inspector has its rule beyond the right edge.
+    // Find a consistent local edge. Absolute brightness confuses the tinted
+    // paper and the divider, especially when the inspector is completely hidden.
     func rule(start: Int) -> Int {
-      var score = 256
+      var best = 0
       var column = w
-      for x in 270..<(w - 2) {
-        // One row can be lost where a glyph touches a subpixel divider.
-        // Require contrast on all remaining rows, without inferring a position.
-        var worst = 0
-        var second = 0
-        for y in stride(from: start, to: h - 12, by: 27) {
+      let rows = stride(from: start, to: h - 12, by: 27)
+      let count = Array(rows).count
+      let missed = count / 5
+      for x in 270..<(w - 10) {
+        var misses = 0
+        var visible = 0
+        var bilateral = 0
+        var score = 0
+        for y in rows {
           let value = foreground(x, y)
-          second = max(second, min(worst, value))
-          worst = max(worst, value)
-          if second >= score { break }
+          let left = foreground(x - 3, y) - value
+          let right = foreground(x + 3, y) - value
+          let edge = max(left, right)
+          // A scrollbar thumb can cover the rule. Occluded rows provide
+          // no votes. Require visible rule contrast on a majority of rows.
+          if edge > 46 { continue }
+          if edge >= 7 {
+            visible += 1
+            // Reject a one-sided transition at the boundary of a fitted image.
+            if min(left, right) >= 2 { bilateral += 1 }
+            score += 60 + 6 * min(20, edge)
+          } else {
+            misses += 1
+            if misses > missed { break }
+          }
         }
-        if second < score {
-          score = second
+        score += 24 * bilateral
+        if visible * 2 > count && bilateral >= count / 4 && misses <= missed && score > best {
+          best = score
           column = x
         }
       }
-      return score < (isDark ? 221 : 253) ? column : w
+      return column
     }
     let column = rule(start: 56)
     divider = column
@@ -190,7 +264,9 @@ struct Sample {
     wordX = word
     sentenceY = line(at: title, rows: 182..<290)
     noteY = line(at: word, rows: 392..<min(h, 480))
-    firstRowY = line(at: side + 28, rows: 58..<130)
+    // The QA list starts 246 points before the divider. Its reading
+    // position stays measurable even if macOS dims the sidebar button.
+    firstRowY = line(at: column - 246 + 14, rows: 58..<130)
   }
 
   private static func center(_ range: Range<Int>, matching: (Int) -> Bool) -> Int {
@@ -205,6 +281,25 @@ struct Sample {
       }
     }
     return best >= 19 ? center : -1
+  }
+
+  // A stationary illustration changes a little under video compression.
+  // Ignore high-contrast glyphs and compare the 80th percentile of the
+  // remaining pixel differences, so moving text does not dominate the test.
+  func paperDifference(from reference: Sample) -> Int? {
+    var histogram = [Int](repeating: 0, count: 256)
+    var total = 0
+    for (a, b) in zip(paper, reference.paper) where min(a, b) > 164 {
+      histogram[abs(Int(a) - Int(b))] += 1
+      total += 1
+    }
+    guard total > paper.count / 2 else { return nil }
+    var rank = total * 4 / 5
+    for (value, count) in histogram.enumerated() {
+      rank -= count
+      if rank < 0 { return value }
+    }
+    return nil
   }
 
   func distance(to other: Sample) -> Int {

@@ -24,9 +24,19 @@ import Foundation
       ])
     reader.add(output)
     guard reader.startReading() else { exit(2) }
+    let profile = asset.url.deletingLastPathComponent().appendingPathComponent("theme")
+    var theme = MotionTheme.classic
+    if FileManager.default.fileExists(atPath: profile.path) {
+      let value = try String(contentsOf: profile, encoding: .utf8).trimmingCharacters(
+        in: .whitespacesAndNewlines)
+      guard let requested = MotionTheme(rawValue: value) else {
+        throw InvalidInput("Unknown theme: " + value)
+      }
+      theme = requested
+    }
     var samples = [Sample]()
     while let buffer = output.copyNextSampleBuffer() {
-      guard let s = Sample(buffer) else { exit(2) }
+      guard let s = Sample(buffer, theme: theme) else { exit(2) }
       samples.append(s)
     }
     guard reader.status == .completed, !samples.isEmpty else { exit(2) }
@@ -56,11 +66,15 @@ import Foundation
     print("Window", first.width, first.height, appearance, "samples", samples.count)
     var failures = 0
     for (i, action) in actions.enumerated() {
-      let end = i + 1 < actions.count ? actions[i + 1].ms - 65 : samples.last!.ms
-      // Include settled frames on both sides of the input. A skipped click,
-      // one-frame jump or an empty recording must not count as a pass.
-      let frames = samples.filter { $0.ms >= action.ms - 85 && $0.ms <= end }
-      var check = Check(frames: frames)
+      // Share one boundary frame between adjacent gestures. The tail of a
+      // slow first layout must not be classified as the next gesture.
+      let start = samples.lastIndex { $0.ms <= action.ms - 40 } ?? 0
+      let end =
+        i + 1 < actions.count
+        ? samples.lastIndex { $0.ms <= actions[i + 1].ms - 40 } ?? 0
+        : samples.count - 1
+      let frames = Array(samples[start...end])
+      var check = Check(frames: frames, theme: theme)
       check.run(action.name, initial: first)
       if !check.issues.isEmpty { failures += 1 }
       let result = check.issues.isEmpty ? "OK" : check.issues.joined(separator: ", ")

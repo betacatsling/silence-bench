@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Keep the quotation in the text layer. Only its navigation action varies by context.
 struct Passage<Actions: View>: View {
+  @Environment(\.benchAccent) private var accent: Color
   let source: String
   let example: String
   let translation: String

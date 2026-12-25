@@ -28,6 +28,8 @@ struct SidebarDisclosure {
 }
 
 struct LibrarySidebar: View {
+  @Environment(\.bookTint) private var bookTint
+  @Environment(\.benchTheme) private var theme
   @Binding var disclosure: SidebarDisclosure
   let searching: Bool
   @EnvironmentObject private var store: Store
@@ -45,6 +47,9 @@ struct LibrarySidebar: View {
       // Only the middle list scrolls. Clip it so it cannot draw over the controls in full screen.
       sources.frame(maxHeight: .infinity).clipped()
       sidebarTools
+    }
+    .background {
+      if theme != .classic { bookTint.opacity(0.055) }
     }
     .ignoresSafeArea(.container, edges: .top)
   }
@@ -124,7 +129,7 @@ struct LibrarySidebar: View {
         }
       }.tag(scope)
     } else {
-      row(scope, "book.closed.fill", .teal)
+      row(scope, "book.closed.fill", bookTint)
     }
   }
 
@@ -160,6 +165,7 @@ struct LibrarySidebar: View {
 }
 
 private struct SidebarBookRow: View {
+  @Environment(\.bookTint) private var bookTint
   let book: String
   let count: Int
   let hasGroups: Bool
@@ -194,7 +200,7 @@ private struct SidebarBookRow: View {
     Label {
       Text(book).lineLimit(1)
     } icon: {
-      Image(systemName: "book.closed.fill").foregroundStyle(.teal)
+      Image(systemName: "book.closed.fill").foregroundStyle(bookTint)
     }
   }
 

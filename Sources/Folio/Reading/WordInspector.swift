@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WordInspector: View {
+  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   let article: ReadingArticle
   let mark: ReadingMark

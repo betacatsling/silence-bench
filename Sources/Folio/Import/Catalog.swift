@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Catalog: View {
+  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   @LocalState private var message = ""
 

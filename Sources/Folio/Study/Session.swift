@@ -58,7 +58,7 @@ struct Session: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(Color(nsColor: .textBackgroundColor))
+    .background { BenchPaper() }
     .background { WindowKeyHandler(handle: handleKey) }
     .onChange(of: store.position) { store.voicePlayer.stop() }
     .onDisappear { store.voicePlayer.stop() }

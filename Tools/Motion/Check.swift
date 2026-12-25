@@ -42,6 +42,7 @@ struct Action {
 
 struct Check {
   let frames: [Sample]
+  let theme: MotionTheme
   var issues = [String]()
   var report = [String]()
 
@@ -125,10 +126,36 @@ struct Check {
       return
     }
     let w = a.width
+    if ["hide", "show", "reverse", "closeInspector", "openInspector", "reverseInspector"].contains(
+      action)
+    {
+      let deltas = frames.compactMap { $0.paperDifference(from: a) }
+      let peak = deltas.max() ?? 0
+      report.append("paperΔ=\(peak)")
+      if deltas.count != frames.count || peak > 8 { issues.append("background changed") }
+    }
     if frames.contains(where: { !$0.ink.contains(where: { $0 > 0 }) }) { issues.append("blank") }
     if w < 800 {
       if ["previewWords", "previewRead"].contains(action) {
         track("glass", \.tab, target: w / 2 + (action == "previewWords" ? 6 : -48), jitter: 9)
+      } else if action == "themes" {
+        replacement()
+        if b.selectedTheme != theme.palette { issues.append("wrong launch theme") }
+        if theme == .fill || theme == .fit, b.imageLayout != theme {
+          issues.append("wrong image layout")
+        }
+        if abs(b.settingsTab - initial.settingsTab - 56) > 8 { issues.append("wrong settings tab") }
+      } else if action.hasPrefix("theme-"),
+        let target = MotionTheme(rawValue: String(action.dropFirst(6)))
+      {
+        let selected = frames.compactMap(\.selectedTheme)
+        let changes = zip(selected, selected.dropFirst()).filter { $0 != $1 }.count
+        if b.selectedTheme != target || changes != 1 {
+          issues.append("theme selection flashed or missed")
+        }
+        if frames.contains(where: { abs($0.settingsTab - a.settingsTab) > 8 }) {
+          issues.append("settings tab moved")
+        }
       } else if let index = ["general", "audio", "dictionary", "shortcuts"].firstIndex(of: action) {
         replacement()
         // General is the first tab. The other three are aligned to the

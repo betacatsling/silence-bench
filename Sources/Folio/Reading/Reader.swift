@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Reader<Words: View, Detail: View>: View {
+  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
   let article: ReadingArticle?

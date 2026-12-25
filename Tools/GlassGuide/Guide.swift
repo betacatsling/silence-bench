@@ -77,6 +77,7 @@ struct Coast: View {
 }
 
 struct Guide: View {
+  @Environment(\.benchAccent) private var accent
   @LocalState private var dark = false
   @LocalState private var position = 0.36
   @LocalState private var reading = true

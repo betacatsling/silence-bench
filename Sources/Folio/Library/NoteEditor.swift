@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NoteSection: View {
+  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   let entry: Entry
   @LocalState private var draft: String

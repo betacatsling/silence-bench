@@ -16,7 +16,7 @@ if [[ -d "$input" ]]; then
     .build/check-motion "$movie" || result=1
   done
   exit "$result"
-elif [[ "$input" != --suite && "$input" != --record ]]; then
+elif [[ "$input" != --suite && "$input" != --record && "$input" != --all-themes ]]; then
   exec .build/check-motion "${input:-Preview/SidebarMotion.mp4}"
 fi
 "$compiler[@]" Tools/Motion/Record.swift -o .build/motion-record
@@ -26,10 +26,10 @@ echo "Motion recordings: $out"
 failures=0
 runs=0
 run_motion_case() {
-  local w=$1 h=$2 display=$3 appearance=$4 folder="$out/display-$3-$1x$2-$4"
-  echo "Display $display, ${w}x${h}, $appearance"
+  local w=$1 h=$2 display=$3 appearance=$4 profile=$5 folder="$out/$5/display-$3-$1x$2-$4"
+  echo "Display $display, ${w}x${h}, $appearance, $profile"
   (( ++runs ))
-  if ! Tools/Motion/run.zsh "$folder" "$w" "$h" "$display" "$appearance"; then
+  if ! Tools/Motion/run.zsh "$folder" "$w" "$h" "$display" "$appearance" "$profile"; then
     echo "Capture failed: $folder" >&2
     (( ++failures ))
     return
@@ -39,20 +39,25 @@ run_motion_case() {
     cat "${movie:r}.txt"
   done
 }
-if [[ "$input" == --record ]]; then
-  run_motion_case "${2:?width}" "${3:?height}" "${4:-0}" "${5:-light}"
+if [[ "$input" == --suite ]]; then
+  # All palettes share the same pane motion. Exercise it once with visible artwork.
+  run_motion_case 920 642 0 dark vigil
+elif [[ "$input" == --record ]]; then
+  run_motion_case "${2:?width}" "${3:?height}" "${4:-0}" "${5:-light}" "${6:-classic}"
 else
   .build/motion-record --screens > "$out/screens.txt"
   while read -r display width height hz; do
     if (( width < 920 || height < 642 )); then continue; fi
-    for appearance in light dark; do
-      run_motion_case 920 642 "$display" "$appearance"
-      if (( width >= 1150 && height >= 740 )); then run_motion_case 1150 740 "$display" "$appearance"; fi
-      if (( width >= 1300 && height >= 800 )); then
-        run_motion_case "$(( width < 1660 ? width : 1660 ))" "$(( height < 980 ? height : 980 ))" "$display" "$appearance"
-      fi
+    for profile in classic parchment iris mist vigil silk fit fill; do
+      for appearance in light dark; do
+        run_motion_case 920 642 "$display" "$appearance" "$profile"
+        if (( width >= 1150 && height >= 740 )); then run_motion_case 1150 740 "$display" "$appearance" "$profile"; fi
+        if (( width >= 1300 && height >= 800 )); then
+          run_motion_case "$(( width < 1660 ? width : 1660 ))" "$(( height < 980 ? height - height % 2 : 980 ))" "$display" "$appearance" "$profile"
+        fi
+      done
     done
   done < "$out/screens.txt"
 fi
-echo "$runs window and appearance combinations tested, $failures failed recordings"
+echo "$runs window, appearance and theme combinations tested, $failures failed recordings"
 (( runs > 0 && failures == 0 ))

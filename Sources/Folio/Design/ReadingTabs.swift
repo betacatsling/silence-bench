@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ReadingTabs: View {
+  @Environment(\.benchAccent) private var accent: Color
   let reading: Bool
   let switchMode: () -> Void
   nonisolated static let width: CGFloat = 114

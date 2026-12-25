@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ReferencePane: View {
+  @Environment(\.benchAccent) private var accent: Color
   let word: String
   let scroll: ScrollViewProxy
   var showsHeadword = true

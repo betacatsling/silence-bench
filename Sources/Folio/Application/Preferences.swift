@@ -7,6 +7,8 @@ struct Preferences: View {
     TabView(selection: $settings.settingsTab) {
       GeneralPreferences()
         .tabItem { Label(L("通用", "General"), systemImage: "gearshape") }.tag(SettingsTab.general)
+      ThemePreferences()
+        .tabItem { Label(L("主题", "Themes"), systemImage: "paintpalette") }.tag(SettingsTab.themes)
       AudioPreferences()
         .tabItem { Label(L("发音", "Audio"), systemImage: "waveform") }.tag(SettingsTab.audio)
       DictionaryPreferences()

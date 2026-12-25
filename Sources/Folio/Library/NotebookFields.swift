@@ -3,6 +3,7 @@ import SwiftUI
 /// The binding writes just this occurrence. Re-resolve by location for every
 /// edit so a second field or a simultaneous rating change cannot be overwritten.
 struct NotebookFields: View {
+  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   let word: String
   let source: NotebookExcerpt

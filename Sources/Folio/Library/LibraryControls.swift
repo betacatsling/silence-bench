@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ListHeading: View {
+  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
   let sidebarHidden: Bool

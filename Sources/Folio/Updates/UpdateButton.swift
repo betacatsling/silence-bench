@@ -3,6 +3,7 @@ import SwiftUI
 struct SidebarSettings: View {
   @EnvironmentObject private var updates: UpdateController
   @EnvironmentObject private var store: Store
+  @Environment(\.benchTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @LocalState private var hovering = false
   @LocalState private var showingResult = false
@@ -63,7 +64,7 @@ struct SidebarSettings: View {
         .fontWeight(phase.actionable ? .semibold : .regular)
         .padding(.horizontal, 8).frame(height: 32)
         .background(
-          phase.actionable ? launchTint : Color.clear,
+          phase.actionable ? theme.button : Color.clear,
           in: RoundedRectangle(cornerRadius: 9, style: .continuous)
         )
         .contentShape(Rectangle())

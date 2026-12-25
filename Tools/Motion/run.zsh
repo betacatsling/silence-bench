@@ -10,15 +10,33 @@ case "$appearance" in
   light|dark) ;;
   *) echo "Expected light or dark" >&2; exit 2 ;;
 esac
+profile=${6:-classic}
+case "$profile" in
+  classic|parchment|iris|mist|vigil|silk) theme=$profile ;;
+  fit|fill) theme=iris ;;
+  *) echo "Unknown theme or image layout: $profile" >&2; exit 2 ;;
+esac
 mkdir -p "$out"
+print -r -- "$profile" > "$out/theme"
 print -r -- "$appearance" > "$out/appearance"
 home=$(mktemp -d "$PWD/.build/qa.XXXXXXXX")
 dest="$home/MotionQA.app"
 python3 Tools/Motion/fixture.py "$home"
+if [[ "$profile" == fit || "$profile" == fill ]]; then
+  custom="$home/Library/Application Support/FolioQA/Themes"
+  mkdir -p "$custom"
+  # Use the bundled illustration as a user image, without interface text.
+  sips -s format png Resources/Themes/Vigil.jpg --out "$custom/Custom.png" >/dev/null
+  fit=NO
+  if [[ "$profile" == fit ]]; then fit=YES; fi
+  backgroundArgs=(-useCustomBackground YES -fitBackground "$fit")
+else
+  backgroundArgs=()
+fi
 ditto ".build/Silence Bench.app" "$dest"
 plutil -replace CFBundleIdentifier -string "local.SilenceBench.Motion.${home:t}.FolioQA" "$dest/Contents/Info.plist"
 codesign --force --sign - "$dest"
-CFFIXED_USER_HOME="$home" "$dest/Contents/MacOS/Folio" -SUEnableAutomaticChecks NO -uiLanguage zh -wordListWidth 246 -appearance "$appearance" > "$out/app.log" 2>&1 &
+CFFIXED_USER_HOME="$home" "$dest/Contents/MacOS/Folio" -SUEnableAutomaticChecks NO -uiLanguage zh -wordListWidth 246 -appearance "$appearance" -benchTheme "$theme" "${backgroundArgs[@]}" > "$out/app.log" 2>&1 &
 pid=$!
 cleanup_motion_test() {
   kill -TERM "$pid" 2>/dev/null || true

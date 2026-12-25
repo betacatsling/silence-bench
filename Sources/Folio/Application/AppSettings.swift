@@ -5,6 +5,10 @@ import SwiftUI
 private enum PreferenceKey {
   static let language = "uiLanguage"
   static let appearance = "appearance"
+  static let theme = "benchTheme"
+  static let strength = "backgroundStrength"
+  static let fit = "fitBackground"
+  static let custom = "useCustomBackground"
   static let glass = "glassLevel"
   static let showExample = "showExample"
   static let accent = "accentCode"
@@ -49,7 +53,7 @@ func L(_ chinese: String, _ english: String) -> String {
   interfaceLanguage == "en" ? english : chinese
 }
 
-enum SettingsTab { case general, audio, dictionaries, shortcuts }
+enum SettingsTab { case general, themes, audio, dictionaries, shortcuts }
 
 /// Shared by menu commands and both windows. Changing a preference never mutates library state.
 @MainActor
@@ -65,6 +69,20 @@ final class AppSettings: ObservableObject {
   }
   @Published var appearance: Appearance {
     didSet { defaults.set(appearance.rawValue, forKey: PreferenceKey.appearance) }
+  }
+  private let backgroundFile: BackgroundImage
+  @Published private(set) var backgroundImage: NSImage?
+  @Published var useCustomBackground: Bool {
+    didSet { defaults.set(useCustomBackground, forKey: PreferenceKey.custom) }
+  }
+  @Published var theme: BenchTheme {
+    didSet { defaults.set(theme.rawValue, forKey: PreferenceKey.theme) }
+  }
+  @Published var fitBackground: Bool {
+    didSet { defaults.set(fitBackground, forKey: PreferenceKey.fit) }
+  }
+  @Published var backgroundStrength: Double {
+    didSet { defaults.set(backgroundStrength, forKey: PreferenceKey.strength) }
   }
   @Published var glassLevel: Double {
     didSet { defaults.set(glassLevel, forKey: PreferenceKey.glass) }
@@ -85,12 +103,24 @@ final class AppSettings: ObservableObject {
     didSet { defaults.set(dictionaries, forKey: DictionaryOrder.key) }
   }
 
-  init(defaults: UserDefaults = .standard, customDictionaries: [String] = Reference.custom) {
+  init(
+    defaults: UserDefaults = .standard, customDictionaries: [String] = Reference.custom,
+    folder: URL = Library.folder
+  ) {
     self.defaults = defaults
     uiLanguage = language(in: defaults)
     appearance =
       defaults.string(forKey: PreferenceKey.appearance).flatMap(Appearance.init(rawValue:))
       ?? .system
+    theme = defaults.string(forKey: PreferenceKey.theme).flatMap(BenchTheme.init) ?? .classic
+    fitBackground = defaults.bool(forKey: PreferenceKey.fit)
+    let strength =
+      defaults.object(forKey: PreferenceKey.strength) as? Double ?? BenchTheme.defaultStrength
+    backgroundStrength = strength.isFinite ? min(1, max(0, strength)) : BenchTheme.defaultStrength
+    backgroundFile = BackgroundImage(folder: folder)
+    let image = backgroundFile.load()
+    backgroundImage = image
+    useCustomBackground = image != nil && defaults.bool(forKey: PreferenceKey.custom)
     let glass =
       defaults.object(forKey: PreferenceKey.glass) as? Double ?? GlassAppearance.defaultLevel
     glassLevel = GlassAppearance(glass).level
@@ -109,6 +139,17 @@ final class AppSettings: ObservableObject {
     case .dark: .dark
     case .light: .light
     }
+  }
+
+  func importBackground(_ url: URL) async throws {
+    backgroundImage = try await backgroundFile.replace(from: url)
+    useCustomBackground = true
+  }
+
+  func removeBackground() throws {
+    try backgroundFile.remove()
+    backgroundImage = nil
+    useCustomBackground = false
   }
 
   func addDictionary(_ name: String) {

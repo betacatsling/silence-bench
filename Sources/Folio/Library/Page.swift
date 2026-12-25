@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Page: View {
+  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
   let entry: Entry
@@ -97,6 +98,7 @@ struct Page: View {
 }
 
 struct ContextMeaning: View {
+  @Environment(\.benchAccent) private var accent: Color
   let entry: Entry
   var compact = false
   var body: some View {

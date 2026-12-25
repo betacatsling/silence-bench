@@ -37,7 +37,7 @@ struct LiquidHighlight: NSViewRepresentable {
     let dark = env.colorScheme == .dark
     let plain = env.benchGlass.level == 0
     let contrast = env.colorSchemeContrast == .increased
-    let tint = selected ? accent : Color.primary
+    let tint = selected ? env.benchAccent : Color.primary
     let fill = tint.opacity(selected ? (dark ? 0.23 : 0.16) : 0.10)
     let rim = contrast ? tint : Color.white.opacity(plain ? 0 : dark ? 0.2 : 0.65)
     let edges = track.bounds(at: position)

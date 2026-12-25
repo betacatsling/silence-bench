@@ -13,14 +13,15 @@ enum Motion {
     }
   }
 
-  // Spread pane and tab motion over their full duration. Linear time control
-  // points bound the peak step even when a 60 Hz display misses a refresh.
+  // Keep the peak step bounded even when a 60 Hz display misses a refresh.
   private var curve: (x1: Double, y1: Double, x2: Double, y2: Double) {
     switch self {
     case .selection: (1.0 / 3, 0.16, 2.0 / 3, 1)
     // A pane and its counter-moving toolbar must use exactly the same
     // easing, even if only one still has a prior animation attached.
-    case .pane: (1.0 / 3, 0, 2.0 / 3, 1)
+    // Limit the initial contribution of a new slide to under 4.5 points
+    // at 60 Hz, even when reversing the full 465-point inspector.
+    case .pane: (0.46, 0, 0.70, 1)
     case .feedback: (0.28, 0.20, 0.32, 1)
     }
   }

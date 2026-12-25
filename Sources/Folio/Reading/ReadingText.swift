@@ -9,6 +9,7 @@ struct ReadingJump: Equatable {
 /// The view owns selection and scrolling. A dictionary refresh must not
 /// recompose text, change offsets, or move the insertion point.
 struct ReadingText: NSViewRepresentable {
+  @Environment(\.benchAccent) private var accent: Color
   @Environment(\.textColumnWidth) private var measure
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let article: ReadingArticle
@@ -61,6 +62,7 @@ struct ReadingText: NSViewRepresentable {
       view.portrait.isHidden = portrait == nil
       view.needsLayout = true
       view.textStorage?.setAttributedString(styledText(portrait: portrait != nil))
+      view.ink = accent
       view.knownMarks = []
       view.activeRange = nil
       if fresh {
@@ -69,7 +71,16 @@ struct ReadingText: NSViewRepresentable {
         view.scroll(.zero)
       }
     }
-    let marksChanged = view.knownMarks != article.marks
+    let recolor = view.ink != accent
+    if recolor {
+      view.ink = accent
+      view.textStorage?.beginEditing()
+      for span in article.styles where span.kind == .speaker {
+        view.textStorage?.addAttribute(.foregroundColor, value: NSColor(accent), range: span.range)
+      }
+      view.textStorage?.endEditing()
+    }
+    let marksChanged = recolor || view.knownMarks != article.marks
     if marksChanged {
       let all = NSRange(location: 0, length: article.text.utf16.count)
       let manager = view.layoutManager
@@ -267,6 +278,7 @@ struct ReadingText: NSViewRepresentable {
         x: bounds.width - textContainerInset.width - 100, y: 16, width: 94, height: 82)
     }
     var articleID: UUID?
+    var ink: Color?
     var knownMarks = [ReadingMark]()
     var fontSize: Double = 0
     var active: UUID?
