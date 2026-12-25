@@ -46,7 +46,7 @@ struct NotebookFields: View {
             Button {
               store.readExcerpt(source)
             } label: {
-              Label(L("原文", "Read"), systemImage: "text.viewfinder")
+              PassageReadLabel()
             }.help(L("回到原句", "Show in text"))
           }
         }

@@ -104,7 +104,7 @@ struct Session: View {
           PronunciationRow(word: entry.word, ipa: entry[.ipa], size: .study).padding(.top, 12)
           if settings.showExample && !entry[.example].isEmpty {
             Spacer().frame(height: 44)
-            SpokenExample(text: entry[.example], centered: true)
+            SpokenExample(text: entry[.example])
             let source = [entry[.source], entry[.scene]].filter { !$0.isEmpty }.joined(
               separator: "  ›  ")
             if !source.isEmpty {

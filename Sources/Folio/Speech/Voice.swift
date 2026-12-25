@@ -82,25 +82,27 @@ private actor SpeechEngine {
   }
 }
 
-struct SpokenExample: View {
+struct ExampleSentence: View {
   @Environment(\.benchAccent) private var accent: Color
   let text: String
-  var centered = false
-  var compact = false
 
-  private var sentence: Text {
+  var body: some View {
     text.components(separatedBy: "**").enumerated().reduce(Text("")) { result, part in
       let segment = Text(verbatim: part.element)
       return result
         + (part.offset.isMultiple(of: 2) ? segment : segment.bold().foregroundColor(accent))
     }
   }
+}
+
+struct SpokenExample: View {
+  let text: String
 
   var body: some View {
     // Leave room for a native button at the end of the last line, even when text wraps.
-    sentence.font(.system(size: centered ? 27 : compact ? 18 : 21, design: .serif))
-      .multilineTextAlignment(centered ? .center : .leading)
-      .lineSpacing(centered ? 6 : 5).textSelection(.enabled)
+    ExampleSentence(text: text).font(.system(size: 27, design: .serif))
+      .multilineTextAlignment(.center)
+      .lineSpacing(6).textSelection(.enabled)
       .fixedSize(horizontal: false, vertical: true)
       .padding(.trailing, 32)
       .overlayPreferenceValue(Text.LayoutKey.self) { layouts in

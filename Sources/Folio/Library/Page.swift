@@ -27,10 +27,11 @@ struct Page: View {
               Button {
                 store.openReading(point)
               } label: {
-                Label(L("原文", "Read"), systemImage: "text.viewfinder").fixedSize()
-              }.accessibilityIdentifier("folio.passage.read")
+                PassageReadLabel()
+              }.help(L("在原文中查看", "Show in text")).accessibilityIdentifier("folio.passage.read")
             } else {
-              Menu(L("原文 \(points.count) 处", "Show in text · \(points.count)")) {
+              let title = L("原文 \(points.count) 处", "Show in text · \(points.count)")
+              Menu {
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                   if let article = store.article(point.articleID),
                     let mark = article.marks.first(where: { $0.id == point.markID })
@@ -42,7 +43,12 @@ struct Page: View {
                     }
                   }
                 }
-              }.fixedSize()
+              } label: {
+                HStack(spacing: 2) {
+                  PassageReadLabel()
+                  Text(verbatim: String(points.count))
+                }
+              }.fixedSize().help(title).accessibilityLabel(title)
             }
           }
           if let original {
@@ -50,6 +56,8 @@ struct Page: View {
               NSWorkspace.shared.open(original)
             } label: {
               Image(systemName: "arrow.up.forward.square").foregroundStyle(accent)
+                .frame(width: 24, height: 24).contentShape(Rectangle())
+                .accessibilityLabel(L("打开原文", "Open source"))
             }.buttonStyle(.plain).help(L("打开原文", "Open source"))
           }
         }
