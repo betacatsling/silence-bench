@@ -43,6 +43,7 @@ struct Action {
 struct Check {
   let frames: [Sample]
   let theme: MotionTheme
+  var legacy = false
   var issues = [String]()
   var report = [String]()
 
@@ -148,7 +149,7 @@ struct Check {
         track("glass", \.tab, target: w / 2 + (action == "previewWords" ? 6 : -48), jitter: 9)
       } else if action == "themes" {
         replacement()
-        if b.selectedTheme != theme.palette { issues.append("wrong launch theme") }
+        if b.selectedTheme != theme.palette(legacy: legacy) { issues.append("wrong launch theme") }
         if theme == .fill || theme == .fit, b.imageLayout != theme {
           issues.append("wrong image layout")
         }

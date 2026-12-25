@@ -31,6 +31,40 @@ final class ComponentLayoutTests: XCTestCase {
     XCTAssertGreaterThan(narrow.height, wide.height)
   }
 
+  @MainActor func testWordRowSuppressesNativeHighlightBeforeMouseDownAndRestoresOnDetach() {
+    _ = NSApplication.shared
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 246, height: 60), styleMask: .borderless,
+      backing: .buffered, defer: false)
+    let row = NSTableRowView(frame: window.contentView!.bounds)
+    row.selectionHighlightStyle = .regular
+    window.contentView = row
+    func content(selected: Bool) -> some View {
+      WordListRow(word: "ripple", selected: selected) {
+        EmptyView()
+      } subtitle: {
+        Text("涟漪")
+      }
+    }
+    let host = NSHostingView(rootView: content(selected: false))
+    host.frame = row.bounds
+    row.addSubview(host)
+    row.layoutSubtreeIfNeeded()
+    XCTAssertEqual(row.selectionHighlightStyle, .none)
+    // The native row changes before SwiftUI updates the selected word.
+    row.isSelected = true
+    XCTAssertEqual(row.selectionHighlightStyle, .none)
+    host.rootView = content(selected: true)
+    row.layoutSubtreeIfNeeded()
+    XCTAssertEqual(row.selectionHighlightStyle, .none)
+    row.isSelected = false
+    host.rootView = content(selected: false)
+    row.layoutSubtreeIfNeeded()
+    XCTAssertEqual(row.selectionHighlightStyle, .none)
+    host.removeFromSuperview()
+    XCTAssertEqual(row.selectionHighlightStyle, .regular)
+  }
+
   @MainActor func testVocabularyRemeasurementPreservesTopBounce() throws {
     _ = NSApplication.shared
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)

@@ -12,8 +12,8 @@ case "$appearance" in
 esac
 profile=${6:-classic}
 case "$profile" in
-  classic|parchment|iris|mist|vigil|silk) theme=$profile ;;
-  fit|fill) theme=iris ;;
+  classic|ember|lily|rosefall|crayon) theme=$profile ;;
+  fit|fill) theme=crayon ;;
   *) echo "Unknown theme or image layout: $profile" >&2; exit 2 ;;
 esac
 mkdir -p "$out"
@@ -22,11 +22,14 @@ print -r -- "$appearance" > "$out/appearance"
 home=$(mktemp -d "$PWD/.build/qa.XXXXXXXX")
 dest="$home/MotionQA.app"
 python3 Tools/Motion/fixture.py "$home"
+# Exercise every local theme without copying personal artwork into QA.
+art="$home/Library/Application Support/FolioQA/Themes"
+mkdir -p "$art"
+for name in Ember Lily Rosefall Crayon; do
+  cp Resources/AppIcon.png "$art/$name.png"
+done
 if [[ "$profile" == fit || "$profile" == fill ]]; then
-  custom="$home/Library/Application Support/FolioQA/Themes"
-  mkdir -p "$custom"
-  # Use the bundled illustration as a user image, without interface text.
-  sips -s format png Resources/Themes/Vigil.jpg --out "$custom/Custom.png" >/dev/null
+  cp Resources/AppIcon.png "$art/Custom.png"
   fit=NO
   if [[ "$profile" == fit ]]; then fit=YES; fi
   backgroundArgs=(-useCustomBackground YES -fitBackground "$fit")

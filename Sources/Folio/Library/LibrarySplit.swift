@@ -7,6 +7,7 @@ extension FocusedValues {
 /// The native split supplies the draggable divider. The reader sits above its
 /// detail area so every column moves in one coordinate space, the window.
 struct LibrarySplit<Sidebar: View, Detail: View>: View {
+  @Environment(\.fullWindowIllustration) private var fullWindowIllustration
   @Binding var hidden: Bool
   @ViewBuilder let sidebar: Sidebar
   @ViewBuilder let detail: Detail
@@ -20,6 +21,14 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
       NavigationSplitView(columnVisibility: $columns) {
         sidebar
           .environment(\.sidebarInset, hidden ? 0 : width)
+          .background(alignment: .topLeading) {
+            if fullWindowIllustration {
+              // The sidebar is the leftmost slice of the same canvas as the reader.
+              BenchPaper()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+          }
+          .ignoresSafeArea(.container, edges: .top)
           .toolbar(removing: .sidebarToggle)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.width

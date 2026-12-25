@@ -34,19 +34,17 @@ import Foundation
       }
       theme = requested
     }
+    // Previous recordings always switched to or from Silk in the settings window.
+    let events = asset.url.deletingPathExtension().appendingPathExtension("events")
+    let recorded = FileManager.default.fileExists(atPath: events.path) ? try Action.read(events) : nil
+    let legacy = recorded?.contains { $0.name == "theme-silk" } == true
     var samples = [Sample]()
     while let buffer = output.copyNextSampleBuffer() {
-      guard let s = Sample(buffer, theme: theme) else { exit(2) }
+      guard let s = Sample(buffer, theme: theme, legacy: legacy) else { exit(2) }
       samples.append(s)
     }
     guard reader.status == .completed, !samples.isEmpty else { exit(2) }
-    let events = asset.url.deletingPathExtension().appendingPathExtension("events")
-    let actions: [Action]
-    if FileManager.default.fileExists(atPath: events.path) {
-      actions = try Action.read(events)
-    } else {
-      actions = try Action.sidebarReplay(samples)
-    }
+    let actions = try recorded ?? Action.sidebarReplay(samples)
     let first = samples[0]
     guard samples.allSatisfy({ $0.width == first.width && $0.height == first.height }) else {
       exit(2)
@@ -74,7 +72,7 @@ import Foundation
         ? samples.lastIndex { $0.ms <= actions[i + 1].ms - 40 } ?? 0
         : samples.count - 1
       let frames = Array(samples[start...end])
-      var check = Check(frames: frames, theme: theme)
+      var check = Check(frames: frames, theme: theme, legacy: legacy)
       check.run(action.name, initial: first)
       if !check.issues.isEmpty {
         failures += 1

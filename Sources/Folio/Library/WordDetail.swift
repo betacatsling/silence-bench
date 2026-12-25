@@ -139,20 +139,104 @@ struct PronunciationRow: View {
 }
 
 struct WordListRow<Badges: View, Subtitle: View>: View {
+  @Environment(\.benchAccent) private var accent
+  @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.benchGlass) private var glass
+  @Environment(\.colorScheme) private var scheme
   let word: String
+  let selected: Bool
   var lines = 1
   @ViewBuilder let badges: Badges
   @ViewBuilder let subtitle: Subtitle
 
+  private var ink: Color {
+    if contrast == .increased { return .primary }
+    return selected ? accent : Color(nsColor: .labelColor)
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
-        Text(word).font(.system(size: 15, weight: .medium)).lineLimit(lines)
+        Text(word).font(.system(size: 15, weight: selected ? .semibold : .medium))
+          .lineLimit(lines)
+          .foregroundStyle(ink)
         Spacer()
         badges
       }
-      subtitle.foregroundStyle(.secondary).lineLimit(1).font(.system(size: 12))
+      subtitle.lineLimit(1).font(.system(size: 12))
+        .foregroundStyle(
+          contrast == .increased ? Color.secondary : Color(nsColor: .secondaryLabelColor))
     }
-    .padding(.vertical, 7).listRowSeparator(.hidden)
+    .padding(.vertical, 7)
+    .background {
+      if contrast != .increased {
+        // AppKit highlights on mouse-down, before the selection binding changes.
+        // Prepare every visible row, but draw glass only on the selected one.
+        WordSelectionBackground().allowsHitTesting(false)
+        if selected {
+          selectionSurface.padding(.horizontal, -7).allowsHitTesting(false)
+        }
+      }
+    }
+    .listRowSeparator(.hidden)
+  }
+
+  @ViewBuilder private var selectionSurface: some View {
+    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    if #available(macOS 26.0, *), glass.level > 0 {
+      // Blend only the glass layer, leaving the lettering and badges at full contrast.
+      let shine = Color.white.opacity(scheme == .dark ? 0.09 : 0.33)
+      shape.fill(Color.clear)
+        .glassEffect(.clear, in: shape)
+        .opacity(0.43 + 0.35 * glass.backingOpacity)
+        .overlay {
+          shape.fill(LinearGradient(colors: [shine, .clear], startPoint: .top, endPoint: .bottom))
+          shape.strokeBorder(
+            LinearGradient(
+              colors: [.white.opacity(0.56), .clear, .white.opacity(0.2)],
+              startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+        }
+    } else {
+      shape.fill(accent.opacity(0.11))
+    }
+  }
+}
+
+/// Keep the table's selection, keyboard navigation and accessibility. Only
+/// disable native painting while this row uses the custom selection style.
+private struct WordSelectionBackground: NSViewRepresentable {
+  func makeNSView(context: Context) -> Host { Host() }
+  func updateNSView(_ view: Host, context: Context) { view.attach() }
+  static func dismantleNSView(_ view: Host, coordinator: ()) { view.detach() }
+
+  final class Host: NSView {
+    private weak var row: NSTableRowView?
+    private var previous = NSTableView.SelectionHighlightStyle.regular
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      if window == nil { detach() } else { attach() }
+    }
+
+    func attach() {
+      var ancestor = superview
+      while let parent = ancestor {
+        if let target = parent as? NSTableRowView {
+          if row !== target {
+            detach()
+            row = target
+            previous = target.selectionHighlightStyle
+          }
+          if target.selectionHighlightStyle != .none { target.selectionHighlightStyle = .none }
+          return
+        }
+        ancestor = parent.superview
+      }
+    }
+
+    func detach() {
+      row?.selectionHighlightStyle = previous
+      row = nil
+    }
   }
 }

@@ -70,7 +70,7 @@ struct NotebookList: View {
       }.labelsHidden().padding(.horizontal, 10).padding(.bottom, 8).accessibilityLabel(
         L("星级筛选", "Filter by rating"))
       List(store.marked, selection: $store.notebookSelection) { item in
-        WordListRow(word: item.word, lines: 2) {
+        WordListRow(word: item.word, selected: store.notebookSelection == item.id, lines: 2) {
           EmptyView()
         } subtitle: {
           HStack(spacing: 2) {

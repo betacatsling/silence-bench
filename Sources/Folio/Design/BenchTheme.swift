@@ -1,18 +1,29 @@
 import SwiftUI
 
 enum BenchTheme: String, CaseIterable, Sendable {
-  case classic, parchment, iris, mist, vigil, silk
+  case classic, ember, lily, rosefall, crayon
+
+  // These original illustrations stay in local application support, outside the release bundle.
+  static let localThemes = allCases.filter { $0 != .classic }
+
+  static func loadIllustrations(in folder: URL) -> [Self: NSImage] {
+    var images = [Self: NSImage]()
+    for theme in localThemes {
+      let url = folder.appending(path: "Themes/\(theme.rawValue.capitalized).png")
+      if let image = NSImage(contentsOf: url), image.isValid { images[theme] = image }
+    }
+    return images
+  }
 
   static let defaultStrength = 0.55
 
   var title: String {
     switch self {
     case .classic: L("原色", "Classic")
-    case .parchment: L("麦纸", "Parchment")
-    case .iris: L("鸢尾", "Iris")
-    case .mist: L("烟雨江南", "Misty Lake")
-    case .vigil: L("空椅微光", "Lamplight")
-    case .silk: L("绯丝之歌", "Silksong")
+    case .ember: L("白绸余烬", "Ivory & Ember")
+    case .lily: L("百合双影", "Twin Lilies")
+    case .rosefall: L("绯红花海", "Rosefall")
+    case .crayon: L("蜡笔午后", "Crayon")
     }
   }
 
@@ -20,11 +31,10 @@ enum BenchTheme: String, CaseIterable, Sendable {
   private var colors: (paper: Int, night: Int, ink: Int, bright: Int, button: Int) {
     switch self {
     case .classic: (0xffffff, 0x1e1e1e, 0x056b6e, 0x4dd4c9, 0x037370)
-    case .parchment: (0xfbf4e6, 0x28231e, 0x854917, 0xf1bd82, 0x8c5025)
-    case .iris: (0xf4f2fc, 0x22212e, 0x5c4994, 0xcab6ff, 0x66529d)
-    case .mist: (0xfbf9f0, 0x182624, 0x29634f, 0x9ed9ba, 0x356b59)
-    case .vigil: (0xf0f7fb, 0x12212f, 0x16587c, 0x86dbf2, 0x1a6381)
-    case .silk: (0xfff6f2, 0x2b1e26, 0x96304a, 0xffabb9, 0xa23751)
+    case .ember: (0xfffaf4, 0x291f1c, 0x8c3a20, 0xffb797, 0x914026)
+    case .lily: (0xfffcf4, 0x262124, 0x783955, 0xf2b9cd, 0x803e58)
+    case .rosefall: (0xfff7f8, 0x291823, 0xac163e, 0xff99ad, 0xb71944)
+    case .crayon: (0xf7f9ff, 0x202336, 0x4a5598, 0xbcc8ff, 0x515f9e)
     }
   }
 
@@ -40,24 +50,6 @@ enum BenchTheme: String, CaseIterable, Sendable {
   }
 
   var button: Color { Color(rgb: colors.button) }
-
-  var artwork: NSImage? {
-    switch self {
-    case .mist: Self.lake
-    case .vigil: Self.lamp
-    case .silk: Self.thread
-    default: nil
-    }
-  }
-
-  private static let lake = illustration("Mist")
-  private static let lamp = illustration("Vigil")
-  private static let thread = illustration("Silk")
-
-  private static func illustration(_ name: String) -> NSImage? {
-    Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "Themes")
-      .flatMap(NSImage.init(contentsOf:))
-  }
 }
 
 extension Color {
@@ -73,6 +65,12 @@ extension EnvironmentValues {
   @Entry var backgroundStrength = BenchTheme.defaultStrength
   @Entry var fitBackground = false
   @Entry var customBackdrop: NSImage?
+  @Entry var localIllustrations: [BenchTheme: NSImage] = [:]
+  var paperImage: NSImage? { customBackdrop ?? localIllustrations[benchTheme] }
+  var fullWindowIllustration: Bool {
+    benchTheme == .rosefall && customBackdrop == nil && backgroundStrength > 0
+      && colorSchemeContrast != .increased && paperImage != nil
+  }
   var bookTint: Color { benchTheme == .classic ? .teal : benchAccent }
   var benchAccent: Color { benchTheme.ink(colorScheme) }
 }
@@ -90,17 +88,19 @@ struct ThemeTint: ViewModifier {
 /// content in the outgoing pane can never show through the incoming page.
 struct BenchPaper: View {
   var list = false
+  var swatch = false
   @Environment(\.benchTheme) private var theme
   @Environment(\.colorScheme) private var scheme
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.backgroundStrength) private var strength
   @Environment(\.fitBackground) private var fit
   @Environment(\.customBackdrop) private var custom
+  @Environment(\.paperImage) private var paperImage
 
   var body: some View {
     theme.paper(scheme, list: list)
       .overlay(alignment: .leading) {
-        if strength > 0, contrast != .increased, let art = custom ?? theme.artwork {
+        if strength > 0, contrast != .increased, let art = paperImage {
           GeometryReader { size in
             let width = size.size.width
             let height = size.size.height
@@ -110,24 +110,8 @@ struct BenchPaper: View {
                 .frame(width: width, height: height)
                 .opacity(strength * (scheme == .dark ? 0.21 : 0.28))
             } else {
-              // Preserve the corner motifs at every split width. Reverse the paper
-              // luminance at night, retaining the illustration's original hues.
-              Group {
-                if scheme == .dark {
-                  image.colorInvert().hueRotation(.degrees(180))
-                } else {
-                  image
-                }
-              }
-              .frame(width: width, height: height)
-              .opacity(strength * (scheme == .dark ? 0.38 : 0.54))
-              .mask(
-                LinearGradient(
-                  colors: [
-                    .black.opacity(0.90), .black.opacity(0.34), .black.opacity(0.32), .black,
-                  ],
-                  startPoint: .top, endPoint: .bottom)
-              )
+              IllustratedPaper(theme: theme, image: image, size: size.size, swatch: swatch)
+                .opacity(swatch ? 1 : strength)
             }
           }
         }

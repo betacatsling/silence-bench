@@ -41,14 +41,14 @@ run_motion_case() {
 }
 if [[ "$input" == --suite ]]; then
   # All palettes share the same pane motion. Exercise it once with visible artwork.
-  run_motion_case 920 642 0 dark vigil
+  run_motion_case 920 642 0 dark crayon
 elif [[ "$input" == --record ]]; then
   run_motion_case "${2:?width}" "${3:?height}" "${4:-0}" "${5:-light}" "${6:-classic}"
 else
   .build/motion-record --screens > "$out/screens.txt"
   while read -r display width height hz; do
     if (( width < 920 || height < 642 )); then continue; fi
-    for profile in classic parchment iris mist vigil silk fit fill; do
+    for profile in classic ember lily rosefall crayon fit fill; do
       for appearance in light dark; do
         run_motion_case 920 642 "$display" "$appearance" "$profile"
         if (( width >= 1150 && height >= 740 )); then run_motion_case 1150 740 "$display" "$appearance" "$profile"; fi

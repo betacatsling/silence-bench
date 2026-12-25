@@ -28,8 +28,12 @@ struct Library: Codable {
   var articles: [ReadingArticle]?
   var reading: [ReadingArticle] { articles ?? [] }
   var isEmpty: Bool { entries.isEmpty && reading.isEmpty && (notebook?.isEmpty ?? true) }
-  static let folder = URL.applicationSupportDirectory.appending(
-    path: Bundle.main.bundleIdentifier?.hasSuffix(".FolioQA") == true ? "FolioQA" : "Folio")
+  static let folder: URL = {
+    let id = Bundle.main.bundleIdentifier ?? ""
+    if id.hasSuffix(".FolioPreview") { return URL.applicationSupportDirectory.appending(path: id) }
+    return URL.applicationSupportDirectory.appending(
+      path: id.hasSuffix(".FolioQA") ? "FolioQA" : "Folio")
+  }()
   static let file = folder.appending(path: "Library.sqlite")
   func save(to url: URL) throws {
     try FileManager.default.createDirectory(

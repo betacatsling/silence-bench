@@ -1,17 +1,24 @@
 import AVFoundation
 
-/// The image cases use the Iris palette, with different image scaling.
-enum MotionTheme: String, CaseIterable {
-  case classic, parchment, iris, mist, vigil, silk, fit, fill
+enum MotionTheme: String {
+  case classic, ember, lily, rosefall, crayon, fit, fill
+  // Replay only. Older settings recordings had a different grid.
+  case parchment, iris, mist, vigil, silk
 
-  var palette: MotionTheme { self == .fit || self == .fill ? .iris : self }
+  static let grid: [Self] = [.classic, .ember, .lily, .rosefall, .crayon]
+  static let legacyGrid: [Self] = [.classic, .parchment, .iris, .mist, .vigil, .silk]
+
+  func palette(legacy: Bool) -> Self {
+    if self == .fit || self == .fill { return legacy ? .iris : .crayon }
+    return self
+  }
 
   // Choose a channel pair that separates this accent from its paper.
   func tint(red: Int, green: Int, blue: Int) -> Int {
     switch self {
-    case .silk: red - green
-    case .parchment: red - blue
-    case .iris, .fit, .fill: blue - green
+    case .silk, .lily, .rosefall: red - green
+    case .parchment, .ember: red - blue
+    case .iris, .crayon, .fit, .fill: blue - green
     case .mist, .classic, .vigil: green - red
     }
   }
@@ -37,7 +44,7 @@ struct Sample {
   let imageLayout: MotionTheme?
   let paper: [UInt8]
 
-  init?(_ sample: CMSampleBuffer, theme: MotionTheme = .classic) {
+  init?(_ sample: CMSampleBuffer, theme: MotionTheme = .classic, legacy: Bool = false) {
     guard let image = sample.imageBuffer else { return nil }
     let w = CVPixelBufferGetWidth(image)
     let h = CVPixelBufferGetHeight(image)
@@ -86,8 +93,9 @@ struct Sample {
       paper = []
       // Each selected preview has a high-contrast two-point outline.
       var selected = [MotionTheme]()
-      for (index, choice) in MotionTheme.allCases.prefix(6).enumerated() {
-        let x = w / 2 + (index % 3 - 1) * 150
+      let grid = legacy ? MotionTheme.legacyGrid : MotionTheme.grid
+      for (index, choice) in grid.enumerated() {
+        let x = w / 2 + (index % 3 - 1) * 150 - (legacy ? 0 : 34)
         let y = 148 + (index / 3) * 108
         let edge = (-1...1).map { foreground(x, y + $0) }.min()!
         if foreground(x, y + 6) - edge > 80 { selected.append(choice) }
@@ -189,7 +197,9 @@ struct Sample {
     }
     side =
       (0..<360).last { x in
-        if primary(x, 73) { return true }
+        // The word selection also uses the accent. Confirm the button just
+        // above the first row, allowing for the curve of its trailing end.
+        if primary(x, 73) && primary(max(0, x - 4), 62) { return true }
         guard x >= 7 else { return false }
         return (x - 7...x).allSatisfy { i in
           // A fading accent loses chroma before luminance, including on

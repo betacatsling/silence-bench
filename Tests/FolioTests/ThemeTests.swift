@@ -17,16 +17,41 @@ final class ThemeTests: XCTestCase {
     AppSettings(defaults: UserDefaults(suiteName: suite)!, customDictionaries: [], folder: folder)
   }
 
-  @MainActor func testPaletteAndAppearanceAreIndependent() {
+  @MainActor private func installImages(_ names: [String]) throws {
+    let directory = folder.appending(path: "Themes")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let bitmap = try XCTUnwrap(
+      NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: 6, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+      ))
+    let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    for name in names {
+      try png.write(to: directory.appending(path: name + ".png"))
+    }
+  }
+
+  @MainActor func testRetiredThemesFallBackToClassicWithLocalIllustrationsInstalled() throws {
+    try installImages(["Ember", "Lily", "Rosefall", "Crayon"])
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    for name in ["parchment", "iris", "mist", "vigil", "silk"] {
+      defaults.set(name, forKey: "benchTheme")
+      XCTAssertEqual(settings().theme, .classic)
+    }
+    XCTAssertEqual(BenchTheme.allCases, [.classic, .ember, .lily, .rosefall, .crayon])
+  }
+
+  @MainActor func testPaletteAndAppearanceAreIndependent() throws {
+    try installImages(["Ember"])
     let first = settings()
     XCTAssertEqual(first.theme, .classic)
     XCTAssertEqual(first.backgroundStrength, BenchTheme.defaultStrength)
     first.appearance = .dark
-    first.theme = .silk
+    first.theme = .ember
     first.backgroundStrength = 0
     first.fitBackground = true
     let restored = settings()
-    XCTAssertEqual(restored.theme, .silk)
+    XCTAssertEqual(restored.theme, .ember)
     XCTAssertEqual(restored.colorScheme, .dark)
     XCTAssertEqual(restored.backgroundStrength, 0)
     XCTAssertTrue(restored.fitBackground)
@@ -34,6 +59,49 @@ final class ThemeTests: XCTestCase {
     for theme in BenchTheme.allCases {
       XCTAssertNotEqual(theme.ink(.light), theme.ink(.dark))
     }
+  }
+
+  @MainActor func testLocalIllustrationsRestoreInOrderAndStaySeparateFromCustomImage() throws {
+    let directory = folder.appending(path: "Themes")
+    try installImages(["Ember", "Lily", "Rosefall", "Crayon", "Custom"])
+    let first = settings()
+    XCTAssertEqual(first.installedThemes, [.ember, .lily, .rosefall, .crayon])
+    for theme in first.installedThemes {
+      first.theme = theme
+      XCTAssertEqual(settings().theme, theme)
+    }
+    var values = EnvironmentValues()
+    values.benchTheme = .crayon
+    values.localIllustrations = first.localIllustrations
+    values.customBackdrop = try XCTUnwrap(first.backgroundImage)
+    XCTAssertTrue(values.paperImage === first.backgroundImage)
+    values.customBackdrop = nil
+    XCTAssertTrue(values.paperImage === first.localIllustrations[.crayon])
+    try first.removeBackground()
+    XCTAssertEqual(settings().installedThemes, first.installedThemes)
+    try FileManager.default.removeItem(at: directory.appending(path: "Crayon.png"))
+    try Data("bad".utf8).write(to: directory.appending(path: "Lily.png"))
+    let restored = settings()
+    XCTAssertEqual(restored.installedThemes, [.ember, .rosefall])
+    XCTAssertEqual(restored.theme, .classic)
+    XCTAssertEqual(UserDefaults(suiteName: suite)?.string(forKey: "benchTheme"), "crayon")
+  }
+
+  @MainActor func testOnlyVisibleRosefallArtworkExtendsIntoTheSidebar() {
+    var values = EnvironmentValues()
+    values.benchTheme = .rosefall
+    XCTAssertFalse(values.fullWindowIllustration)
+    let image = NSImage(size: NSSize(width: 3000, height: 1651))
+    values.localIllustrations = [.rosefall: image, .lily: image]
+    XCTAssertTrue(values.fullWindowIllustration)
+    values.customBackdrop = image
+    XCTAssertFalse(values.fullWindowIllustration)
+    values.customBackdrop = nil
+    values.backgroundStrength = 0
+    XCTAssertFalse(values.fullWindowIllustration)
+    values.backgroundStrength = 1
+    values.benchTheme = .lily
+    XCTAssertFalse(values.fullWindowIllustration)
   }
 
   @MainActor func testInvalidPreferencesAndMissingImageFallBack() throws {
@@ -49,12 +117,10 @@ final class ThemeTests: XCTestCase {
   }
 
   @MainActor func testLocalCopySurvivesSourceRemovalAndInvalidReplacement() async throws {
-    let source = folder.appending(path: "input.jpg")
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    try FileManager.default.copyItem(
-      at: URL(fileURLWithPath: "Resources/Themes/Mist.jpg"), to: source)
+    try installImages(["Lily", "Input"])
+    let source = folder.appending(path: "Themes/Input.png")
     let first = settings()
-    first.theme = .vigil
+    first.theme = .lily
     try await first.importBackground(source)
     try FileManager.default.removeItem(at: source)
     let restored = settings()
@@ -75,7 +141,7 @@ final class ThemeTests: XCTestCase {
     try paused.removeBackground()
     XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     XCTAssertNil(settings().backgroundImage)
-    XCTAssertEqual(settings().theme, .vigil)
+    XCTAssertEqual(settings().theme, .lily)
     XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
   }
 }

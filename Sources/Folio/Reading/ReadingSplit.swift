@@ -225,13 +225,12 @@ private struct PanePaper: View {
   var list = false
   var reading = false
   var inspecting = false
-  @Environment(\.benchTheme) private var theme
-  @Environment(\.customBackdrop) private var custom
+  @Environment(\.paperImage) private var paperImage
   @Environment(\.backgroundStrength) private var strength
   @Environment(\.colorSchemeContrast) private var contrast
 
   var body: some View {
-    if strength > 0, contrast != .increased, custom != nil || theme.artwork != nil {
+    if strength > 0, contrast != .increased, paperImage != nil {
       GeometryReader { size in
         PaneMotion(reading: reading, inspecting: inspecting, destination: -x) {
           BenchPaper(list: list)

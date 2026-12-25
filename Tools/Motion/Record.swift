@@ -335,8 +335,8 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await action("themes", "主题")
       let profile = try String(contentsOf: dir.appendingPathComponent("theme"), encoding: .utf8)
         .trimmingCharacters(in: .whitespacesAndNewlines)
-      let original = ["fit", "fill"].contains(profile) ? "iris" : profile
-      let alternate = original == "silk" ? "mist" : "silk"
+      let original = ["fit", "fill"].contains(profile) ? "crayon" : profile
+      let alternate = original == "ember" ? "classic" : "ember"
       try await action("theme-" + alternate, "theme." + alternate)
       try await action("theme-" + original, "theme." + original)
       try await action("audio", "发音")

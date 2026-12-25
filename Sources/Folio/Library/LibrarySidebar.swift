@@ -53,7 +53,6 @@ struct LibrarySidebar: View {
     .background {
       if theme != .classic { bookTint.opacity(0.055) }
     }
-    .ignoresSafeArea(.container, edges: .top)
   }
 
   private var selection: Binding<Scope?> {

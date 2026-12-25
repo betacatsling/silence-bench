@@ -5,6 +5,7 @@ struct ThemePreferences: View {
   @EnvironmentObject private var settings: AppSettings
   @Environment(\.colorScheme) private var scheme
   @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.paperImage) private var paperImage
   @LocalState private var importing = false
   @LocalState private var error: String?
 
@@ -14,7 +15,7 @@ struct ThemePreferences: View {
         LazyVGrid(
           columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12
         ) {
-          ForEach(BenchTheme.allCases, id: \.self) { theme in
+          ForEach([BenchTheme.classic] + settings.installedThemes, id: \.self) { theme in
             sample(theme)
           }
         }.padding(.vertical, 4)
@@ -66,9 +67,7 @@ struct ThemePreferences: View {
             settings.backgroundStrength = BenchTheme.defaultStrength
           }.disabled(settings.backgroundStrength == BenchTheme.defaultStrength)
         }
-        .disabled(
-          contrast == .increased || (!settings.useCustomBackground && settings.theme.artwork == nil)
-        )
+        .disabled(contrast == .increased || paperImage == nil)
       } footer: {
         if contrast == .increased {
           Text(L("已开启「增强对比度」，暂时隐藏背景图片。", "Increase Contrast hides background images."))
@@ -99,20 +98,22 @@ struct ThemePreferences: View {
   }
 
   private func sample(_ theme: BenchTheme) -> some View {
+    let illustrated = theme != .classic
     let selected = theme == settings.theme
     let shape = RoundedRectangle(cornerRadius: 10)
     return Button {
       settings.theme = theme
     } label: {
       VStack(spacing: 5) {
-        BenchPaper()
+        BenchPaper(swatch: true)
           .environment(\.benchTheme, theme)
           .environment(\.backgroundStrength, 1)
           .environment(\.customBackdrop, nil)
           .frame(height: 76)
-          .overlay {
-            Text("Aa").font(.system(size: 25, weight: .medium, design: .serif))
+          .overlay(alignment: illustrated ? .leading : .center) {
+            Text("Aa").font(.system(size: illustrated ? 21 : 25, weight: .medium, design: .serif))
               .foregroundStyle(theme.ink(scheme))
+              .padding(.leading, illustrated ? 13 : 0)
           }
           .clipShape(shape)
           .overlay {
@@ -120,10 +121,10 @@ struct ThemePreferences: View {
               selected ? theme.ink(scheme) : Color.primary.opacity(0.15),
               lineWidth: selected ? 2 : 1)
           }
-          .overlay(alignment: .topTrailing) {
+          .overlay(alignment: illustrated ? .bottomLeading : .topTrailing) {
             if selected {
               Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
-                .foregroundStyle(.white, theme.button).padding(6)
+                .foregroundStyle(.white, theme.button).padding(illustrated ? 5 : 6)
             }
           }
         Text(theme.title).font(.callout).fontWeight(selected ? .semibold : .regular)

@@ -210,7 +210,7 @@ final class MotionTests: XCTestCase {
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
       styleMask: .borderless, backing: .buffered, defer: false)
-    let view = NSHostingView(rootView: content(.vigil, fit: false))
+    let view = NSHostingView(rootView: content(.rosefall, fit: false))
     window.contentView = view
     func host(_ root: NSView) -> PaneMotion<Color>.Host? {
       if let item = root as? PaneMotion<Color>.Host { return item }
@@ -221,12 +221,12 @@ final class MotionTests: XCTestCase {
     }
     view.layoutSubtreeIfNeeded()
     let pane = try XCTUnwrap(host(view))
-    XCTAssertEqual(pane.root.rootView.values.benchTheme, .vigil)
-    view.rootView = content(.iris, fit: true)
+    XCTAssertEqual(pane.root.rootView.values.benchTheme, .rosefall)
+    view.rootView = content(.crayon, fit: true)
     view.layoutSubtreeIfNeeded()
     XCTAssertTrue(host(view) === pane)
     let values = pane.root.rootView.values
-    XCTAssertEqual(values.benchTheme, .iris)
+    XCTAssertEqual(values.benchTheme, .crayon)
     XCTAssertTrue(values.fitBackground)
     XCTAssertTrue(values.customBackdrop === image)
     XCTAssertFalse((pane.layer?.animationKeys() ?? []).contains { $0.hasPrefix("bench.slide.") })

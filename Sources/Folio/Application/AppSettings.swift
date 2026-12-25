@@ -71,6 +71,8 @@ final class AppSettings: ObservableObject {
     didSet { defaults.set(appearance.rawValue, forKey: PreferenceKey.appearance) }
   }
   private let backgroundFile: BackgroundImage
+  let localIllustrations: [BenchTheme: NSImage]
+  var installedThemes: [BenchTheme] { BenchTheme.localThemes.filter { localIllustrations[$0] != nil } }
   @Published private(set) var backgroundImage: NSImage?
   @Published var useCustomBackground: Bool {
     didSet { defaults.set(useCustomBackground, forKey: PreferenceKey.custom) }
@@ -112,7 +114,9 @@ final class AppSettings: ObservableObject {
     appearance =
       defaults.string(forKey: PreferenceKey.appearance).flatMap(Appearance.init(rawValue:))
       ?? .system
-    theme = defaults.string(forKey: PreferenceKey.theme).flatMap(BenchTheme.init) ?? .classic
+    let savedTheme = defaults.string(forKey: PreferenceKey.theme).flatMap(BenchTheme.init) ?? .classic
+    localIllustrations = BenchTheme.loadIllustrations(in: folder)
+    theme = localIllustrations[savedTheme] != nil ? savedTheme : .classic
     fitBackground = defaults.bool(forKey: PreferenceKey.fit)
     let strength =
       defaults.object(forKey: PreferenceKey.strength) as? Double ?? BenchTheme.defaultStrength

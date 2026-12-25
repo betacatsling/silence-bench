@@ -18,7 +18,7 @@ struct VocabularyList: View {
     ScrollViewReader { proxy in
       List(store.visible, selection: selection) { entry in
         let stars = store.library.personalStars(entry.word)
-        WordListRow(word: entry.word) {
+        WordListRow(word: entry.word, selected: store.selection == entry.id) {
           if entry.due(store.now) { Circle().fill(.green).frame(width: 7, height: 7) }
           if stars > 0 {
             HStack(spacing: 2) {
