@@ -3,7 +3,6 @@ import SwiftUI
 struct Page: View {
   @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
-  @EnvironmentObject private var settings: AppSettings
   let entry: Entry
   var studying = false
   var original: URL? {
@@ -77,19 +76,6 @@ struct Page: View {
             .font(.callout.weight(.semibold)).foregroundStyle(.secondary)
           Text(entry[k]).font(.system(size: 15)).lineSpacing(5)
         }
-      }
-      if !studying {
-        Divider()
-        HStack {
-          Image(systemName: "clock.arrow.circlepath")
-          if let card = entry.card {
-            let due = card.due.formatted(
-              .dateTime.year().month().day().hour().minute().locale(settings.uiLocale))
-            Text(L("下次复习 \(due)", "Next review \(due)"))
-          } else {
-            Text(L("新词 · 尚未学习", "New word · Not studied yet"))
-          }
-        }.foregroundStyle(.secondary).font(.callout)
       }
     }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
   }
