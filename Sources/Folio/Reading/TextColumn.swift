@@ -3,7 +3,7 @@ import SwiftUI
 /// A sidebar toggle can change the available margins without changing where a
 /// sentence wraps. Resizing the actual window or dragging the divider still
 /// changes the reading measure.
-struct ColumnLayout {
+struct ColumnLayout: Equatable {
   let detail: CGFloat
   let article: CGFloat
   let definition: CGFloat
@@ -55,6 +55,7 @@ struct TextColumn<Content: View>: View {
 }
 
 extension EnvironmentValues {
+  @Entry var wordColumns: ColumnLayout?
   @Entry var wordTextOffset: CGFloat = 0
 }
 

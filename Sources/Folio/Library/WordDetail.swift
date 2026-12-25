@@ -5,17 +5,22 @@ import SwiftUI
 struct WordDetail<Content: View>: View {
   enum Layout { case standard, inspector }
 
-  @Environment(\.textColumnWidth) private var measure
+  @Environment(\.wordColumns) private var columns
   @Environment(\.wordTextOffset) private var offset
   let word: String
   var layout: Layout = .standard
   var showsHeadword = true
   @ViewBuilder let content: Content
 
+  private var measure: CGFloat? {
+    layout == .inspector ? columns?.definition : columns?.detail
+  }
+
   var body: some View {
     TextColumn {
       document
     }
+    .environment(\.textColumnWidth, measure)
     .offset(x: offset)
   }
 

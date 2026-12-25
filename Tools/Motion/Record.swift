@@ -316,11 +316,23 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       switch label {
       case "all", "stars", "otherBook", "coast", "chapter": try qa.selectRow(button)
       case "reverseSearch":
-        // Looking up the renamed AX button can outlast the entire slide.
-        // Send both Control-Command-S events directly to the QA process.
-        qa.key(1, flags: [.maskControl, .maskCommand])
-        try await pause(145)
-        qa.key(1, flags: [.maskControl, .maskCommand])
+        // Inactive windows don't reliably dispatch menu shortcuts. Hold the
+        // same toggle so the second press needn't search the tree mid-slide.
+        if qa.app.isActive {
+          qa.key(1, flags: [.maskControl, .maskCommand])
+          try await pause(145)
+          qa.key(1, flags: [.maskControl, .maskCommand])
+        } else {
+          guard let toggle = qa.button(try qa.window(), "隐藏边栏") else {
+            throw Failure("Missing sidebar toggle")
+          }
+          for press in 0..<2 {
+            if press == 1 { try await pause(145) }
+            guard AXUIElementPerformAction(toggle, "AXPress" as CFString) == .success else {
+              throw Failure("Cannot press sidebar toggle")
+            }
+          }
+        }
       case "filter": qa.key(0, text: "shore")
       case "escape": qa.key(53)
       default: try qa.press(button)
@@ -355,6 +367,10 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await action("openInspector", "显示或隐藏释义")
       try await action("reverseInspector", "显示或隐藏释义", reverse: "显示或隐藏释义")
       try await action("words", "词汇")
+      // Returning to a filtered word list keeps the inspector mounted.
+      // Check both edges before search changes the toolbar or the selection.
+      try await action("hide", "隐藏边栏")
+      try await action("show", "显示边栏")
       try await action("search", "搜索")
       try await action("hideSearch", "隐藏边栏")
       try await action("showSearch", "显示边栏")

@@ -93,6 +93,14 @@ struct Check {
     let label = article ? "title" : "headword"
     let start = frames[0][keyPath: x]
     track(label, x, target: start + shift, reverse: reverse, openingRight: article)
+    if !article {
+      // A word page keeps a fixed measure centered between the moving
+      // divider and the window edge, even on the first frame of a click.
+      let origin = 2 * start - frames[0].divider
+      let drift = frames.map { abs(2 * $0.wordX - $0.divider - origin) }.max()! / 2
+      report.append("marginΔ=\(drift)")
+      if drift > 4 { issues.append("word column shifted") }
+    }
     let rows = frames.map { $0[keyPath: y] }
     let drift = rows.max()! - rows.min()!
     report.append("lineΔ=\(drift)")

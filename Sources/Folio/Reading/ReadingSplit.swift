@@ -68,15 +68,16 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
         ) {
           ZStack(alignment: .leading) {
             detail
-              .environment(\.textColumnWidth, layout.detail)
               .frame(width: detailWidth, height: geo.size.height)
               .paneVisible(!reading)
             inspector
-              .environment(\.textColumnWidth, layout.definition)
               .frame(width: side, height: geo.size.height)
               // Keep the outgoing inspector visible until its layer clears the window.
               .paneVisible(reading, interactive: inspecting)
           }
+          // Both documents stay mounted after returning from an article.
+          // Publish one layout so each document always uses its own measure.
+          .environment(\.wordColumns, layout)
           .modifier(WordTextPosition(inset: reading ? 0 : gap))
           .animation(Motion.pane.animation(reduced: reduceMotion), value: reading)
           .environment(\.columnWidth, max(0, width - split - 1))

@@ -178,14 +178,10 @@ struct Sample {
         if primary(x, 73) { return true }
         guard x >= 7 else { return false }
         return (x - 7...x).allSatisfy { i in
-          // The article filter also has colored ink at y=61, but ends
-          // above the bottom of the study button.
-          // In dark palettes the dimmed accent loses chroma first. Its two
-          // edges still have a consistent luminance contrast with the paper.
-          let contrast = green(i, 61) - green(i, 51)
-          if isDark { return contrast > 8 && green(i, 85) - green(i, 51) > 8 }
-          return tint(i, 61) - tint(i, 51) > 9 && tint(i, 85) - tint(i, 51) > 9
-            && abs(contrast) > 12
+          // A fading accent loses chroma before luminance, including on
+          // light Silk. The article filter text doesn't span both stripes.
+          let paper = foreground(i, 51)
+          return paper - foreground(i, 61) > 8 && paper - foreground(i, 85) > 8
         }
       } ?? 0
     tab = Self.center(max(128, side + 20)..<min(510, w)) { x in
