@@ -17,7 +17,10 @@ enum Motion {
   // points bound the peak step even when a 60 Hz display misses a refresh.
   private var curve: (x1: Double, y1: Double, x2: Double, y2: Double) {
     switch self {
-    case .selection, .pane: (1.0 / 3, 0.16, 2.0 / 3, 1)
+    case .selection: (1.0 / 3, 0.16, 2.0 / 3, 1)
+    // A pane and its counter-moving toolbar must use exactly the same
+    // easing, even if only one still has a prior animation attached.
+    case .pane: (1.0 / 3, 0, 2.0 / 3, 1)
     case .feedback: (0.28, 0.20, 0.32, 1)
     }
   }

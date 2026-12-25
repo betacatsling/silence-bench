@@ -64,12 +64,20 @@ final class MotionTests: XCTestCase {
     layer.add(other, forKey: "unrelated")
     Motion.pane.slide(layer, from: 222, to: 0, on: screen, animated: true)
     let existing = Set(layer.animationKeys() ?? [])
+    let firstKey = try XCTUnwrap(existing.first { $0.hasPrefix("bench.slide.") })
+    let initialTiming = try XCTUnwrap(layer.animation(forKey: firstKey)?.timingFunction)
     Motion.pane.slide(layer, from: 0, to: 222, on: screen, animated: true)
     let added = try XCTUnwrap(Set(layer.animationKeys() ?? []).subtracting(existing).first)
     let timing = try XCTUnwrap(layer.animation(forKey: added)?.timingFunction)
     var tangent = [Float](repeating: 0, count: 2)
     timing.getControlPoint(at: 1, values: &tangent)
     XCTAssertEqual(tangent[1], 0, "Reversing must not add an instantaneous velocity")
+    for index in 1...2 {
+      var initial = [Float](repeating: 0, count: 2)
+      initialTiming.getControlPoint(at: index, values: &initial)
+      timing.getControlPoint(at: index, values: &tangent)
+      XCTAssertEqual(initial, tangent, "Nested toolbar and pane must stay synchronized")
+    }
     let slides = (layer.animationKeys() ?? []).compactMap { key in
       (layer.animation(forKey: key) as? CAAnimationGroup)?.animations?.first as? CABasicAnimation
     }
