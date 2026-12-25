@@ -83,11 +83,9 @@ struct Page: View {
         HStack {
           Image(systemName: "clock.arrow.circlepath")
           if let card = entry.card {
-            Text(
-              L(
-                "已练习 \(card.reps) 次 · 下次复习 \(card.due.formatted(.dateTime.year().month().day().hour().minute().locale(settings.uiLocale)))",
-                "Reviews: \(card.reps) · Next review \(card.due.formatted(.dateTime.year().month().day().hour().minute().locale(settings.uiLocale)))"
-              ))
+            let due = card.due.formatted(
+              .dateTime.year().month().day().hour().minute().locale(settings.uiLocale))
+            Text(L("下次复习 \(due)", "Next review \(due)"))
           } else {
             Text(L("新词 · 尚未学习", "New word · Not studied yet"))
           }
