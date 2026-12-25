@@ -30,6 +30,7 @@ struct SidebarSettings: View {
           }
           .frame(minWidth: 22, minHeight: 20).contentShape(Rectangle())
         }
+        .labelStyle(.automatic).buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .help(phase == .idle ? "\(phase.title) · \(updates.help)" : updates.help)
         .accessibilityIdentifier("folio.update")
@@ -71,7 +72,7 @@ struct SidebarSettings: View {
         )
         .contentShape(Rectangle())
       }
-      .padding(.horizontal, -8).buttonStyle(.plain)
+      .buttonStyle(.plain)
       .help(updates.help).accessibilityIdentifier("folio.update")
       .disabled(phase.busy || !store.canRestart)
     }

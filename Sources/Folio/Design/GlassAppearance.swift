@@ -97,13 +97,6 @@ extension View {
     modifier(ControlSurface(role: role, shape: Capsule(), interactive: interactive))
   }
 
-  func panelSurface(_ role: SurfaceRole = .neutral, radius: CGFloat = 16) -> some View {
-    modifier(
-      ControlSurface(
-        role: role, shape: RoundedRectangle(cornerRadius: radius),
-        interactive: false))
-  }
-
   @ViewBuilder func glassGroup() -> some View {
     if #available(macOS 26.0, *) {
       // Separate hit targets always have separate outlines, even at full transparency.

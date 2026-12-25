@@ -30,6 +30,8 @@ struct SidebarDisclosure {
 struct LibrarySidebar: View {
   @Environment(\.bookTint) private var bookTint
   @Environment(\.benchTheme) private var theme
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.fullWindowIllustration) private var fullWindowIllustration
   @Binding var disclosure: SidebarDisclosure
   let searching: Bool
   @EnvironmentObject private var store: Store
@@ -135,7 +137,8 @@ struct LibrarySidebar: View {
   }
 
   private var sidebarTools: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 0) {
+      Divider().padding(.horizontal, 8).padding(.bottom, 6)
       Button {
         store.panel = .catalog
       } label: {
@@ -156,12 +159,34 @@ struct LibrarySidebar: View {
           systemImage: "character.book.closed")
       }.disabled(store.indexing)
       SidebarSettings()
-    }.buttonStyle(.plain)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, 14).padding(.vertical, 12)
-      .panelSurface(radius: 20)
-      .padding(10)
-      .fixedSize(horizontal: false, vertical: true)
+    }
+    .labelStyle(SidebarToolLabelStyle())
+    .buttonStyle(ToolActionStyle())
+    .padding(.horizontal, 10).padding(.bottom, 10)
+    .background {
+      if fullWindowIllustration {
+        let paper = theme.paper(scheme)
+        LinearGradient(
+          colors: [.clear, paper.opacity(0.52), paper.opacity(0.68)],
+          startPoint: .top, endPoint: .bottom)
+      }
+    }
+    .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+private struct SidebarToolLabelStyle: LabelStyle {
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 8) {
+      configuration.icon.frame(width: 18)
+      configuration.title
+    }
+    .font(.callout)
+    .foregroundStyle(Color.primary.opacity(contrast == .increased ? 1 : 0.76))
+    .padding(.horizontal, 10)
+    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
   }
 }
 
