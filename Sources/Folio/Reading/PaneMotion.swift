@@ -5,6 +5,7 @@ import SwiftUI
 /// only a clip or a translation, without calling SwiftUI on each display refresh.
 struct PaneMotion<Content: View>: NSViewRepresentable {
   let reading: Bool
+  var inspecting = false
   let sidebarHidden: Bool
   let destination: CGFloat
   var revealFrom: CGFloat? = nil
@@ -22,7 +23,8 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
   func updateNSView(_ host: Host, context: Context) {
     host.root.rootView = Root(content: content, values: context.environment)
     host.update(
-      reading: reading, sidebarHidden: sidebarHidden, destination: destination,
+      reading: reading, inspecting: inspecting, sidebarHidden: sidebarHidden,
+      destination: destination,
       revealFrom: revealFrom,
       reduceMotion: context.environment.accessibilityReduceMotion)
   }
@@ -36,7 +38,7 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
   final class Host: NSView {
     let root: NSHostingView<Root>
     private let maskLayer: CALayer?
-    private var last: (reading: Bool, hidden: Bool, x: CGFloat, clip: CGFloat)?
+    private var last: (reading: Bool, inspecting: Bool, hidden: Bool, x: CGFloat, clip: CGFloat)?
 
     init(content: Root, reveal: Bool) {
       root = NSHostingView(rootView: content)
@@ -67,13 +69,14 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
     }
 
     func update(
-      reading: Bool, sidebarHidden: Bool, destination: CGFloat, revealFrom: CGFloat?,
+      reading: Bool, inspecting: Bool, sidebarHidden: Bool, destination: CGFloat,
+      revealFrom: CGFloat?,
       reduceMotion: Bool
     ) {
       let clip = revealFrom ?? 0
       let previous = last
-      last = (reading, sidebarHidden, destination, clip)
-      let switching = previous?.reading != reading
+      last = (reading, inspecting, sidebarHidden, destination, clip)
+      let switching = previous?.reading != reading || previous?.inspecting != inspecting
       let sliding = previous?.hidden != sidebarHidden
       guard
         switching || sliding || previous?.x != destination || previous?.clip != clip || reduceMotion

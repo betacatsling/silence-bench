@@ -22,7 +22,6 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
       NavigationSplitView(columnVisibility: $columns) {
         sidebar
           .background(SidebarMotion(shift: shift))
-          .navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 350)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.width
           } action: { size in
@@ -30,6 +29,8 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
           }
           .allowsHitTesting(!hidden)
           .accessibilityHidden(hidden)
+          .frame(minWidth: 204, idealWidth: 222, maxWidth: 350)
+          .navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 350)
       } detail: {
         Color(nsColor: .textBackgroundColor)
       }

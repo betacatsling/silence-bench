@@ -32,6 +32,34 @@ final class MotionTests: XCTestCase {
     XCTAssertEqual(layer.animationKeys(), ["unrelated"])
   }
 
+  @MainActor func testInspectorSlidesEvenIfReadingModeDoesNotChange() throws {
+    _ = NSApplication.shared
+    guard NSScreen.main != nil else { throw XCTSkip("Requires a display") }
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 920, height: 642),
+      styleMask: .borderless, backing: .buffered, defer: false)
+    let root = PaneMotion<Color>.Root(content: Color.white, values: EnvironmentValues())
+    let host = PaneMotion<Color>.Host(content: root, reveal: false)
+    window.contentView = host
+    func update(_ inspecting: Bool, x: CGFloat, reduced: Bool = false) {
+      host.update(
+        reading: true, inspecting: inspecting, sidebarHidden: false,
+        destination: x, revealFrom: nil, reduceMotion: reduced)
+    }
+    func activeSlides() -> Int {
+      (host.layer?.animationKeys() ?? []).filter { $0.hasPrefix("bench.slide.") }.count
+    }
+    update(true, x: 609)
+    update(true, x: 610)
+    XCTAssertEqual(activeSlides(), 0, "Live resizing follows the pointer")
+    update(false, x: 921)
+    XCTAssertEqual(activeSlides(), 1)
+    update(true, x: 610)
+    XCTAssertEqual(activeSlides(), 2)
+    update(false, x: 921, reduced: true)
+    XCTAssertEqual(activeSlides(), 0)
+  }
+
   @MainActor func testReadingKeepsTheFirstVisibleLineWhenTheWindowWidens() throws {
     _ = NSApplication.shared
     let scroll = ReadingText.ReadingScroll(frame: NSRect(x: 0, y: 0, width: 340, height: 240))

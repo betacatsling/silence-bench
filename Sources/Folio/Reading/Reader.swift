@@ -49,7 +49,7 @@ struct Reader<Words: View, Detail: View>: View {
         }
       }
     } inspector: {
-      if let displayed, inspector, let mark {
+      if let displayed, let mark {
         WordInspector(
           article: displayed, mark: mark,
           goBack: { jump = ReadingJump(range: mark.range, indicate: true) },

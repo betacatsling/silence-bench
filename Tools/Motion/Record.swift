@@ -1,0 +1,221 @@
+import AppKit
+import ScreenCaptureKit
+
+// Only drive the disposable process launched by check-motion.zsh.
+struct QA {
+  let app: NSRunningApplication
+  var root: AXUIElement { AXUIElementCreateApplication(app.processIdentifier) }
+
+  func get(_ item: AXUIElement, _ name: String) -> AnyObject? {
+    var value: CFTypeRef?
+    AXUIElementCopyAttributeValue(item, name as CFString, &value)
+    return value
+  }
+
+  func window() throws -> AXUIElement {
+    guard let win = (get(root, "AXWindows") as? [AXUIElement])?.first else {
+      throw Failure("Missing QA window")
+    }
+    return win
+  }
+
+  func button(_ item: AXUIElement, _ name: String) -> AXUIElement? {
+    if get(item, "AXRole") as? String == "AXButton",
+      get(item, "AXTitle") as? String == name || get(item, "AXDescription") as? String == name
+    {
+      return item
+    }
+    for child in get(item, "AXChildren") as? [AXUIElement] ?? [] {
+      if let found = button(child, name) { return found }
+    }
+    return nil
+  }
+
+  func press(_ name: String) throws {
+    guard let b = button(try window(), name),
+      AXUIElementPerformAction(b, "AXPress" as CFString) == .success
+    else { throw Failure("Unavailable QA button: " + name) }
+  }
+
+  func key(_ code: CGKeyCode, text: String? = nil) {
+    for down in [true, false] {
+      let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
+      if let text {
+        let bytes = Array(text.utf16)
+        event.keyboardSetUnicodeString(stringLength: bytes.count, unicodeString: bytes)
+      }
+      event.flags = []
+      event.postToPid(app.processIdentifier)
+    }
+  }
+
+  func resize(_ width: Int, _ height: Int, screen: NSScreen) throws {
+    let win = try window()
+    var size = CGSize(width: width, height: height)
+    let rect = screen.visibleFrame
+    var origin = CGPoint(
+      x: rect.midX - size.width / 2,
+      y: NSScreen.screens[0].frame.maxY - rect.midY - size.height / 2)
+    for (key, value) in [
+      ("AXPosition", AXValueCreate(.cgPoint, &origin)!),
+      ("AXSize", AXValueCreate(.cgSize, &size)!),
+    ] {
+      guard AXUIElementSetAttributeValue(win, key as CFString, value) == .success else {
+        throw Failure("Could not resize QA window")
+      }
+    }
+  }
+}
+
+struct Failure: Error, CustomStringConvertible {
+  let description: String
+  init(_ message: String) { description = message }
+}
+
+final class Recorder: NSObject, SCRecordingOutputDelegate {
+  private let lock = NSLock()
+  private var startedAt: Double?
+  private var complete = false
+  private var failure: Error?
+  var start: Double? { lock.withLock { startedAt } }
+  var finished: Bool { lock.withLock { complete } }
+  var error: Error? { lock.withLock { failure } }
+  func recordingOutputDidStartRecording(_ output: SCRecordingOutput) {
+    lock.withLock { startedAt = CACurrentMediaTime() }
+  }
+  func recordingOutputDidFinishRecording(_ output: SCRecordingOutput) {
+    lock.withLock { complete = true }
+  }
+  func recordingOutput(_ output: SCRecordingOutput, didFailWithError error: Error) {
+    lock.withLock { failure = error }
+  }
+}
+
+@main struct Capture {
+  static func pause(_ ms: Int) async throws { try await Task.sleep(for: .milliseconds(ms)) }
+
+  static func main() async {
+    do { try await run() } catch {
+      print("Motion test error: \(error)")
+      exit(2)
+    }
+  }
+
+  static func run() async throws {
+    let args = CommandLine.arguments
+    if args.dropFirst().first == "--screens" {
+      for (i, display) in NSScreen.screens.enumerated() {
+        print(
+          i, Int(display.visibleFrame.width), Int(display.visibleFrame.height),
+          display.maximumFramesPerSecond)
+      }
+      return
+    }
+    guard args.count == 6, let pid = Int32(args[1]),
+      let app = NSRunningApplication(processIdentifier: pid),
+      app.bundleIdentifier?.hasPrefix("local.SilenceBench.Motion.") == true,
+      app.bundleIdentifier?.hasSuffix(".FolioQA") == true,
+      let width = Int(args[2]), let height = Int(args[3]),
+      let index = Int(args[4]), NSScreen.screens.indices.contains(index)
+    else { throw Failure("Expected QA PID, width, height, screen index, output directory") }
+    let qa = QA(app: app)
+    let screen = NSScreen.screens[index]
+    app.activate(options: [])
+    try await pause(500)
+    try qa.resize(width, height, screen: screen)
+    try await pause(650)
+    // Refresh the accessibility tree before locating nested hosting views.
+    try qa.press("隐藏边栏")
+    try await pause(350)
+    try qa.press("显示边栏")
+    try await pause(500)
+    let out = URL(fileURLWithPath: args[5], isDirectory: true)
+    try await capture(qa, out, settings: false)
+    try qa.press("设置")
+    try await pause(750)
+    try await capture(qa, out, settings: true)
+  }
+
+  static func capture(_ qa: QA, _ dir: URL, settings: Bool) async throws {
+    let content = try await SCShareableContent.excludingDesktopWindows(
+      true, onScreenWindowsOnly: true)
+    guard
+      let window = content.windows.first(where: {
+        $0.owningApplication?.processID == qa.app.processIdentifier
+          && (settings ? $0.frame.width == 500 : $0.frame.width >= 900)
+      })
+    else { throw Failure("QA window missing from screen capture") }
+    let config = SCStreamConfiguration()
+    config.width = Int(window.frame.width)
+    config.height = Int(window.frame.height)
+    config.minimumFrameInterval = .zero
+    config.ignoreShadowsSingleWindow = true
+    config.showsCursor = false
+    config.capturesAudio = false
+    let name = settings ? "settings" : "main"
+    let stream = SCStream(
+      filter: SCContentFilter(desktopIndependentWindow: window), configuration: config,
+      delegate: nil)
+    let options = SCRecordingOutputConfiguration()
+    options.outputURL = dir.appendingPathComponent(name + ".mp4")
+    options.outputFileType = .mp4
+    let delegate = Recorder()
+    let recording = SCRecordingOutput(configuration: options, delegate: delegate)
+    try stream.addRecordingOutput(recording)
+    try await stream.startCapture()
+    for _ in 0..<100 where delegate.start == nil && delegate.error == nil { try await pause(30) }
+    guard let start = delegate.start else {
+      throw delegate.error ?? Failure("Recording failed to start")
+    }
+    var events = [String]()
+    func action(_ label: String, _ button: String, reverse: String? = nil) async throws {
+      try await pause(550)
+      events.append("\(Int((CACurrentMediaTime()-start)*1000)) \(label)")
+      switch label {
+      case "filter": qa.key(0, text: "shore")
+      case "escape": qa.key(53)
+      default: try qa.press(button)
+      }
+      if let reverse {
+        try await pause(105)
+        try qa.press(reverse)
+      }
+    }
+    if settings {
+      try await action("previewWords", "词汇")
+      try await action("previewRead", "阅读")
+      try await action("audio", "发音")
+      try await action("dictionary", "词典")
+      try await action("shortcuts", "快捷键")
+      try await action("general", "通用")
+    } else {
+      try await action("hide", "隐藏边栏")
+      try await action("show", "显示边栏")
+      try await action("reverse", "隐藏边栏", reverse: "显示边栏")
+      try await action("read", "阅读")
+      try await action("hide", "隐藏边栏")
+      try await action("show", "显示边栏")
+      try await action("closeInspector", "显示或隐藏释义")
+      try await action("openInspector", "显示或隐藏释义")
+      try await action("reverseInspector", "显示或隐藏释义", reverse: "显示或隐藏释义")
+      try await action("words", "词汇")
+      try await action("search", "搜索")
+      try await action("filter", "")
+      try await action("escape", "")
+      try await action("study", "开始学习")
+      try await action("reveal", "看释义")
+      try await action("known", "记得")
+      try await action("undo", "撤销上一次作答")
+      try await action("forgot", "忘了")
+      try await action("undo", "撤销上一次作答")
+      try await action("library", "资料库")
+    }
+    try await pause(650)
+    try await stream.stopCapture()
+    for _ in 0..<150 where !delegate.finished && delegate.error == nil { try await pause(30) }
+    guard delegate.finished else { throw delegate.error ?? Failure("Recording incomplete") }
+    try events.joined(separator: "\n").write(
+      to: dir.appendingPathComponent(name + ".events"), atomically: true, encoding: .utf8)
+    print(name, config.width, config.height, events.count)
+  }
+}

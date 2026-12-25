@@ -50,23 +50,28 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
           revealFrom: reading ? 0 : list
         ) {
           text.environment(\.columnWidth, bodyWidth)
+            .environment(\.readingColumn, inspecting)
             .frame(width: bodyWidth, height: geo.size.height)
-            .frame(width: bodyWidth + inset, alignment: .leading)
+            .frame(width: geo.size.width, alignment: .leading)
             .background(paper)
         }
-        .frame(width: bodyWidth + inset, height: geo.size.height)
+        .frame(width: geo.size.width, height: geo.size.height)
         .offset(x: inset)
         .allowsHitTesting(reading)
         .accessibilityHidden(!reading)
 
-        PaneMotion(reading: reading, sidebarHidden: sidebarHidden, destination: inset + split) {
+        PaneMotion(
+          reading: reading, inspecting: reading && inspecting, sidebarHidden: sidebarHidden,
+          destination: inset + split
+        ) {
           ZStack(alignment: .leading) {
             detail
               .frame(width: max(0, width - list - 1), height: geo.size.height)
               .paneVisible(!reading)
             inspector
               .frame(width: side, height: geo.size.height)
-              .paneVisible(reading && inspecting)
+              // Keep the outgoing inspector visible until its layer clears the window.
+              .paneVisible(reading, interactive: inspecting)
           }
           .environment(\.columnWidth, max(0, width - split - 1))
           .environment(\.readingColumn, reading)
@@ -110,10 +115,10 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
 }
 
 extension View {
-  fileprivate func paneVisible(_ active: Bool) -> some View {
+  fileprivate func paneVisible(_ active: Bool, interactive: Bool = true) -> some View {
     opacity(active ? 1 : 0)
-      .allowsHitTesting(active)
-      .accessibilityHidden(!active)
+      .allowsHitTesting(active && interactive)
+      .accessibilityHidden(!active || !interactive)
       .transition(.identity)
       .transaction { $0.animation = nil }
   }
