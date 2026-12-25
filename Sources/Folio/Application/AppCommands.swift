@@ -16,7 +16,7 @@ struct AppCommands: Commands {
       .disabled(sidebarHidden == nil)
     }
     CommandGroup(after: .appInfo) {
-      Button(updates.phase.title, action: updates.perform)
+      Button(updates.phase.menuTitle, action: updates.perform)
         .disabled(updates.phase.busy || (updates.phase.actionable && !store.canRestart))
     }
     CommandGroup(replacing: .newItem) {

@@ -218,12 +218,22 @@ private struct SidebarBookRow: View {
 }
 
 struct SidebarToggle: View {
+  @EnvironmentObject private var updates: UpdateController
+  @Environment(\.benchAccent) private var accent
   @Binding var hidden: Bool
 
   var body: some View {
     let title = hidden ? L("显示边栏", "Show Sidebar") : L("隐藏边栏", "Hide Sidebar")
-    IconAction(symbol: "sidebar.left", title: title) {
+    let showBadge = hidden && updates.phase.actionable
+    let help = showBadge ? "\(title) · \(updates.phase.title)" : title
+    IconAction(symbol: "sidebar.left", title: help) {
       hidden.toggle()
     }.controlSurface()
+      .overlay(alignment: .topTrailing) {
+        if showBadge {
+          Circle().fill(accent).frame(width: 8, height: 8)
+            .padding(2).allowsHitTesting(false).accessibilityHidden(true)
+        }
+      }
   }
 }

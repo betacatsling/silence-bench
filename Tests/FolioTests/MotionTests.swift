@@ -336,6 +336,8 @@ final class MotionTests: XCTestCase {
 
   @MainActor func testPinnedTabsFitWithAndWithoutSidebar() {
     _ = NSApplication.shared
+    let updates = UpdateController()
+    updates.offer(version: "2.0") { _ in XCTFail("Showing a badge must not install") }
     for hidden in [false, true] {
       let bar = ControlBar(avoidsWindowButtons: hidden) {
         if hidden { SidebarToggle(hidden: .constant(true)) }
@@ -343,7 +345,7 @@ final class MotionTests: XCTestCase {
         Spacer(minLength: 0)
         IconAction(symbol: "magnifyingglass", title: "Search") {}
       }
-      let size = NSHostingView(rootView: bar).fittingSize
+      let size = NSHostingView(rootView: bar.environmentObject(updates)).fittingSize
       XCTAssertLessThanOrEqual(size.width, ReadingTabs.minimumListWidth(sidebarHidden: hidden) + 1)
       XCTAssertEqual(size.height, ControlMetrics.barHeight, accuracy: 1)
     }

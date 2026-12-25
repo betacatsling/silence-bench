@@ -11,11 +11,12 @@ final class UpdateController: NSObject, ObservableObject {
     case extracting, ready, installing
     case failed(String)
     var needsRow: Bool { actionable || (busy && self != .checking) }
-    var isFeedback: Bool {
-      switch self {
-      case .current, .failed: true
-      default: false
-      }
+    var needsRetry: Bool {
+      if case .failed = self { return true }
+      return false
+    }
+    var menuTitle: String {
+      self == .current ? L("已是最新版本 · 再次检查", "Up to Date · Check Again") : title
     }
     var busy: Bool {
       switch self {
@@ -59,14 +60,20 @@ final class UpdateController: NSObject, ObservableObject {
   static let version =
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
-  func start(_ store: Store) {
+  func start(_ store: Store, checkOnLaunch: Bool = true) {
     guard updater == nil else { return }
     self.store = store
     let engine = SPUUpdater(
-      hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: nil)
+      hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: self)
+    // Ask caches to revalidate GitHub's moving /latest/ redirect.
+    engine.httpHeaders = ["Cache-Control": "no-cache"]
     do {
       try engine.start()
       updater = engine
+      // Check once even on a quick relaunch. Sparkle owns all subsequent scheduling.
+      if checkOnLaunch && engine.automaticallyChecksForUpdates {
+        engine.checkForUpdatesInBackground()
+      }
     } catch { phase = .failed(error.localizedDescription) }
   }
 
@@ -87,10 +94,15 @@ final class UpdateController: NSObject, ObservableObject {
       phase = phase == .ready ? .installing : .downloading(0)
       reply(.install)
     } else {
-      if updater == nil { start(store) }
-      guard let updater, updater.canCheckForUpdates else { return }
-      phase = .checking
-      updater.checkForUpdates()
+      if updater == nil { start(store, checkOnLaunch: false) }
+      guard let updater else { return }
+      if updater.canCheckForUpdates {
+        phase = .checking
+        updater.checkForUpdates()
+      } else if updater.sessionInProgress {
+        // A manual click during the silent feed request should get its result too.
+        phase = .checking
+      }
     }
   }
 
@@ -100,6 +112,30 @@ final class UpdateController: NSObject, ObservableObject {
       return L("更新后会自动重新打开 \(appDisplayName)", "\(appDisplayName) will restart after updating.")
     }
     return "\(appDisplayName) \(Self.version)"
+  }
+}
+
+extension UpdateController: SPUUpdaterDelegate {
+  func updater(
+    _ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?
+  ) {
+    guard updateCheck == .updatesInBackground else { return }
+    finishBackgroundCheck(error: error)
+  }
+
+  func finishBackgroundCheck(error: Error?) {
+    // Never replace an install choice or progress with a late check result.
+    guard !phase.needsRow else { return }
+    guard let error = error as NSError? else {
+      if phase == .checking { phase = .idle }
+      return
+    }
+    if error.domain == SUSparkleErrorDomain && error.code == SUError.noUpdateError.rawValue {
+      // A silent check can clear a stale failure. Only show success for a manual click.
+      if phase == .checking { phase = .current } else if phase.needsRetry { phase = .idle }
+    } else {
+      phase = .failed(error.localizedDescription)
+    }
   }
 }
 

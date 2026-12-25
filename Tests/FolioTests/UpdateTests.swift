@@ -15,6 +15,47 @@ final class UpdateTests: XCTestCase {
   }
 
   @MainActor
+  func testBackgroundFailureStaysRetryableUntilSuccessfulCheck() {
+    let driver = UpdateController()
+    let offline = URLError(.notConnectedToInternet)
+    driver.finishBackgroundCheck(error: offline)
+    XCTAssertTrue(driver.phase.needsRetry)
+    XCTAssertFalse(driver.phase.needsRow)
+    XCTAssertEqual(driver.help, offline.localizedDescription)
+    let current = NSError(domain: SUSparkleErrorDomain, code: Int(SUError.noUpdateError.rawValue))
+    driver.finishBackgroundCheck(error: current)
+    XCTAssertEqual(driver.phase, .idle)
+    driver.finishBackgroundCheck(error: NSError(domain: "Other", code: current.code))
+    XCTAssertTrue(driver.phase.needsRetry)
+  }
+
+  @MainActor
+  func testManualCheckDuringBackgroundRequestGetsFeedback() {
+    let driver = UpdateController()
+    let current = NSError(domain: SUSparkleErrorDomain, code: Int(SUError.noUpdateError.rawValue))
+    driver.finishBackgroundCheck(error: current)
+    XCTAssertEqual(driver.phase, .idle)
+    driver.showUserInitiatedUpdateCheck {}
+    driver.finishBackgroundCheck(error: current)
+    XCTAssertEqual(driver.phase, .current)
+    driver.showUserInitiatedUpdateCheck {}
+    driver.finishBackgroundCheck(error: nil)
+    XCTAssertEqual(driver.phase, .idle)
+  }
+
+  @MainActor
+  func testLateBackgroundResultDoesNotDiscardOfferOrProgress() {
+    let driver = UpdateController()
+    let error = URLError(.timedOut)
+    driver.offer(version: "2.0") { _ in XCTFail("Must wait for a click") }
+    driver.finishBackgroundCheck(error: error)
+    XCTAssertEqual(driver.phase, .available("2.0"))
+    driver.showDownloadInitiated {}
+    driver.finishBackgroundCheck(error: error)
+    XCTAssertEqual(driver.phase, .downloading(0))
+  }
+
+  @MainActor
   func testOfferRequiresClickAndOnlyInstallsOnce() throws {
     let temp = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: temp) }
