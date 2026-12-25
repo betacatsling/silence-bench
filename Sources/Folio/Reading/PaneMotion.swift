@@ -102,6 +102,8 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
 
 extension EnvironmentValues {
   @Entry var sidebarInset: CGFloat = 0
+  @Entry var expandedSidebarWidth: CGFloat = 0
+  @Entry var textColumnWidth: CGFloat?
   @Entry var readingColumn = false
   @Entry var columnWidth: CGFloat = 0
 }

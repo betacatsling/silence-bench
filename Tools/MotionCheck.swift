@@ -41,7 +41,19 @@ import Foundation
     guard samples.allSatisfy({ $0.width == first.width && $0.height == first.height }) else {
       exit(2)
     }
-    print("Window", first.width, first.height, "samples", samples.count)
+    let appearance = first.dark ? "dark" : "light"
+    let expected = asset.url.deletingLastPathComponent().appendingPathComponent("appearance")
+    if FileManager.default.fileExists(atPath: expected.path) {
+      let requested = try String(contentsOf: expected, encoding: .utf8).trimmingCharacters(
+        in: .whitespacesAndNewlines)
+      guard requested == appearance else {
+        throw InvalidInput("Expected \(requested), recorded \(appearance)")
+      }
+    }
+    guard samples.allSatisfy({ $0.dark == first.dark }) else {
+      throw InvalidInput("Window appearance changed during capture")
+    }
+    print("Window", first.width, first.height, appearance, "samples", samples.count)
     var failures = 0
     for (i, action) in actions.enumerated() {
       let end = i + 1 < actions.count ? actions[i + 1].ms - 65 : samples.last!.ms

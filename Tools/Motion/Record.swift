@@ -37,6 +37,28 @@ struct QA {
     else { throw Failure("Unavailable QA button: " + name) }
   }
 
+  func selectRow(_ text: String) throws {
+    func visit(_ item: AXUIElement, row: AXUIElement?) -> AXUIElement? {
+      let role = get(item, "AXRole") as? String
+      let parent = role == "AXRow" ? item : row
+      if role == "AXStaticText",
+        ["AXTitle", "AXDescription", "AXValue"].contains(where: { get(item, $0) as? String == text }
+        ), let parent
+      {
+        return parent
+      }
+      for child in get(item, "AXChildren") as? [AXUIElement] ?? [] {
+        if let result = visit(child, row: parent) { return result }
+      }
+      return nil
+    }
+    guard let row = visit(try window(), row: nil),
+      AXUIElementSetAttributeValue(row, "AXSelected" as CFString, kCFBooleanTrue) == .success
+    else {
+      throw Failure("Cannot select QA row: " + text)
+    }
+  }
+
   func key(_ code: CGKeyCode, text: String? = nil) {
     for down in [true, false] {
       let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
@@ -112,31 +134,53 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       return
     }
     guard args.count == 6, let pid = Int32(args[1]),
-      let app = NSRunningApplication(processIdentifier: pid),
-      app.bundleIdentifier?.hasPrefix("local.SilenceBench.Motion.") == true,
-      app.bundleIdentifier?.hasSuffix(".FolioQA") == true,
       let width = Int(args[2]), let height = Int(args[3]),
       let index = Int(args[4]), NSScreen.screens.indices.contains(index)
     else { throw Failure("Expected QA PID, width, height, screen index, output directory") }
-    let qa = QA(app: app)
+    // Cold starts can take longer than a fixed sleep. Do not send input until
+    // Launch Services and accessibility both identify the disposable app.
+    var target: QA?
+    for _ in 0..<100 {
+      if let app = NSRunningApplication(processIdentifier: pid),
+        app.bundleIdentifier?.hasPrefix("local.SilenceBench.Motion.") == true,
+        app.bundleIdentifier?.hasSuffix(".FolioQA") == true,
+        app.isFinishedLaunching, (try? QA(app: app).window()) != nil
+      {
+        target = QA(app: app)
+        break
+      }
+      try await pause(100)
+    }
+    guard let qa = target else { throw Failure("QA window did not become ready") }
     let screen = NSScreen.screens[index]
-    app.activate(options: [])
-    try await pause(500)
-    try qa.resize(width, height, screen: screen)
-    try await pause(650)
+    qa.app.activate(options: [])
+    try await pause(350)
+    // AppKit may finish changing display scale after the first size request.
+    for _ in 0..<3 {
+      try qa.resize(width, height, screen: screen)
+      try await pause(450)
+      var actual = CGSize.zero
+      if let size = qa.get(try qa.window(), "AXSize"),
+        AXValueGetValue(size as! AXValue, .cgSize, &actual),
+        abs(actual.width - CGFloat(width)) <= 1, abs(actual.height - CGFloat(height)) <= 1
+      {
+        break
+      }
+    }
     // Refresh the accessibility tree before locating nested hosting views.
     try qa.press("隐藏边栏")
     try await pause(350)
     try qa.press("显示边栏")
     try await pause(500)
     let out = URL(fileURLWithPath: args[5], isDirectory: true)
-    try await capture(qa, out, settings: false)
+    try await capture(qa, out, expectedSize: CGSize(width: width, height: height))
     try qa.press("设置")
     try await pause(750)
-    try await capture(qa, out, settings: true)
+    try await capture(qa, out, expectedSize: nil)
   }
 
-  static func capture(_ qa: QA, _ dir: URL, settings: Bool) async throws {
+  static func capture(_ qa: QA, _ dir: URL, expectedSize: CGSize?) async throws {
+    let settings = expectedSize == nil
     let content = try await SCShareableContent.excludingDesktopWindows(
       true, onScreenWindowsOnly: true)
     guard
@@ -145,6 +189,12 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
           && (settings ? $0.frame.width == 500 : $0.frame.width >= 900)
       })
     else { throw Failure("QA window missing from screen capture") }
+    if let expectedSize,
+      abs(window.frame.width - expectedSize.width) > 1
+        || abs(window.frame.height - expectedSize.height) > 1
+    {
+      throw Failure("Requested \(expectedSize), got \(window.frame.size)")
+    }
     let config = SCStreamConfiguration()
     config.width = Int(window.frame.width)
     config.height = Int(window.frame.height)
@@ -172,6 +222,7 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await pause(550)
       events.append("\(Int((CACurrentMediaTime()-start)*1000)) \(label)")
       switch label {
+      case "all", "stars", "otherBook", "coast", "chapter": try qa.selectRow(button)
       case "filter": qa.key(0, text: "shore")
       case "escape": qa.key(53)
       default: try qa.press(button)
@@ -209,6 +260,13 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await action("forgot", "忘了")
       try await action("undo", "撤销上一次作答")
       try await action("library", "资料库")
+      try await action("all", "全部单词")
+      try await action("stars", "收藏单词")
+      try await action("otherBook", "远洋摘录")
+      try await action("coast", "海岸手记")
+      try await action("fold", "海岸手记 · 收起分组")
+      try await action("unfold", "海岸手记 · 展开分组")
+      try await action("chapter", "01 · 潮间带")
     }
     try await pause(650)
     try await stream.stopCapture()

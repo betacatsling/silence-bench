@@ -36,7 +36,9 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
       }
       .frame(width: geometry.size.width + shift, height: geometry.size.height)
       .offset(x: -shift)
-      detail.environment(\.sidebarInset, hidden ? 0 : width)
+      detail
+        .environment(\.sidebarInset, hidden ? 0 : width)
+        .environment(\.expandedSidebarWidth, width)
     }
     .onChange(of: columns) {
       hidden = columns == .detailOnly || columns == .doubleColumn

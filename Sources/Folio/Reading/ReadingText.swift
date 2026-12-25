@@ -9,6 +9,7 @@ struct ReadingJump: Equatable {
 /// The view owns selection and scrolling. A dictionary refresh must not
 /// recompose text, change offsets, or move the insertion point.
 struct ReadingText: NSViewRepresentable {
+  @Environment(\.textColumnWidth) private var measure
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let article: ReadingArticle
   let active: UUID?
@@ -22,6 +23,7 @@ struct ReadingText: NSViewRepresentable {
     scroll.drawsBackground = false
     scroll.automaticallyAdjustsContentInsets = false
     let view = PassageView(frame: scroll.bounds)
+    view.measure = measure
     view.isEditable = false
     view.isSelectable = true
     view.drawsBackground = false
@@ -45,6 +47,7 @@ struct ReadingText: NSViewRepresentable {
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     guard let view = scroll.documentView as? PassageView else { return }
     view.choose = choose
+    view.measure = measure
     let fresh = view.articleID != article.id
     if fresh || view.fontSize != size {
       view.articleID = article.id
@@ -109,11 +112,24 @@ struct ReadingText: NSViewRepresentable {
     var pendingJump: ReadingJump?
     var reduceMotion = false
     private var anchor: (article: UUID, range: NSRange, offset: CGFloat)?
+    private var preservedTop: (article: UUID, y: CGFloat)?
+    private var lastMeasure: CGFloat?
 
     // A pixel offset points at a different sentence after line wrapping changes.
     // Keep the first visible line's character and its distance from the top.
     override func setFrameSize(_ size: NSSize) {
-      if size.width != frame.width, contentView.bounds.minY > 0, anchor == nil,
+      if let view = documentView as? PassageView {
+        // A sidebar toggle changes only the gutters. Do not snap a partial
+        // first line to a glyph boundary when the text never rewrapped.
+        if let id = view.articleID, let measure = view.measure, measure == lastMeasure,
+          min(frame.width, size.width) >= measure, size.width != frame.width,
+          pendingJump == nil, anchor == nil, preservedTop == nil
+        {
+          preservedTop = (id, contentView.bounds.minY)
+        }
+        lastMeasure = view.measure
+      }
+      if size.width != frame.width, contentView.bounds.minY > 0, anchor == nil, preservedTop == nil,
         pendingJump == nil, let view = documentView as? PassageView, let id = view.articleID,
         let manager = view.layoutManager, let container = view.textContainer
       {
@@ -133,6 +149,16 @@ struct ReadingText: NSViewRepresentable {
 
     override func layout() {
       super.layout()
+      if let saved = preservedTop {
+        preservedTop = nil
+        if pendingJump == nil, let view = documentView as? PassageView,
+          view.articleID == saved.article
+        {
+          let y = min(max(0, saved.y), max(0, view.frame.height - contentSize.height))
+          contentView.scroll(to: CGPoint(x: 0, y: y))
+          reflectScrolledClipView(contentView)
+        }
+      }
       guard let view = documentView as? PassageView, let manager = view.layoutManager,
         let container = view.textContainer,
         contentSize.width > 80, contentSize.height > 80, container.size.width > 50,
@@ -249,9 +275,20 @@ struct ReadingText: NSViewRepresentable {
     var choose: ((NSRange) -> Void)?
     private var pending: Int?
 
-    override func setFrameSize(_ size: NSSize) {
-      let inset = max(24, min(34, size.width * 0.055), (size.width - 710) / 2)
+    var measure: CGFloat? {
+      didSet {
+        if measure != oldValue { updateMargin(frame.width) }
+      }
+    }
+
+    private func updateMargin(_ width: CGFloat) {
+      let column = min(width, measure ?? width)
+      let inset = (width - column) / 2 + max(24, min(34, column * 0.055), (column - 710) / 2)
       if textContainerInset.width != inset { textContainerInset = NSSize(width: inset, height: 18) }
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+      updateMargin(size.width)
       super.setFrameSize(size)
     }
 

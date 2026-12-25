@@ -5,21 +5,30 @@ import SwiftUI
 struct WordDetail<Content: View>: View {
   enum Layout { case standard, inspector }
 
+  @Environment(\.textColumnWidth) private var measure
   let word: String
   var layout: Layout = .standard
   var showsHeadword = true
   @ViewBuilder let content: Content
 
   var body: some View {
-    ScrollViewReader { proxy in
+    TextColumn {
+      document
+    }
+  }
+
+  private var document: some View {
+    let padding: CGFloat = layout == .inspector ? 26 : 38
+    let contentWidth = max(0, min(680, (measure ?? 756) - 2 * padding))
+    return ScrollViewReader { proxy in
       ScrollView {
         VStack(alignment: .leading, spacing: layout == .inspector ? 21 : 24) {
           content
           Divider()
           ReferencePane(word: word, scroll: proxy, showsHeadword: showsHeadword).id(word)
         }
-        .frame(maxWidth: 680, alignment: .leading)
-        .padding(.horizontal, layout == .inspector ? 26 : 38)
+        .frame(maxWidth: contentWidth, alignment: .leading)
+        .padding(.horizontal, padding)
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity)
       }

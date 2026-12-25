@@ -3,7 +3,6 @@ import SwiftUI
 struct ListHeading: View {
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
-  let expandedBook: String?
   let sidebarHidden: Bool
   let showsTabs: Bool
   @Binding var searching: Bool
@@ -19,7 +18,6 @@ struct ListHeading: View {
   }
 
   var body: some View {
-    let summary = searching ? nil : store.openBookCounts(expandedBook)?.summary
     VStack(spacing: 0) {
       ControlBar(avoidsWindowButtons: sidebarHidden) {
         if sidebarHidden { Color.clear.frame(width: ControlMetrics.height) }
@@ -31,19 +29,20 @@ struct ListHeading: View {
           if showsTabs {
             Color.clear.frame(width: ReadingTabs.width)
           } else {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(store.scope.title).font(
-                .system(size: 14, weight: .semibold)
-              )
-              .lineLimit(1)
-              let count = store.scope == .notebook ? store.marked.count : store.visible.count
-              if let summary {
-                bookSummary(summary)
-              } else {
+            PaneMotion(
+              reading: false, sidebarHidden: sidebarHidden,
+              destination: ReadingTabs.leadingInset(sidebarHidden: sidebarHidden)
+            ) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(store.scope.title).font(
+                  .system(size: 14, weight: .semibold)
+                )
+                .lineLimit(1)
+                let count = store.scope == .notebook ? store.marked.count : store.visible.count
                 Text(L("\(count) 个词条", "\(count) entries")).font(.system(size: 12))
                   .foregroundStyle(.secondary)
-              }
-            }.help(store.scope.title)
+              }.frame(maxWidth: .infinity, alignment: .leading).help(store.scope.title)
+            }.frame(height: ControlMetrics.height)
           }
           Spacer(minLength: 0)
           ColumnTools(anchor: .trailing) {
@@ -61,10 +60,6 @@ struct ListHeading: View {
         .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
       )
       .onChange(of: store.scope) { searching = false }
-      if showsTabs, let summary {
-        bookSummary(summary).frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, 17).padding(.bottom, 9)
-      }
       if let id = store.vocabularyArticle, let article = store.article(id) {
         HStack(spacing: 6) {
           Image(systemName: "book.pages")
@@ -79,11 +74,6 @@ struct ListHeading: View {
           .padding(.horizontal, 17).padding(.bottom, 9)
       }
     }
-  }
-
-  private func bookSummary(_ text: String) -> some View {
-    Text(text).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
-      .lineLimit(1).minimumScaleFactor(0.85).help(text)
   }
 }
 

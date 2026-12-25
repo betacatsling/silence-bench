@@ -7,6 +7,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
   let inspecting: Bool
   let sidebarHidden: Bool
   @Environment(\.sidebarInset) private var inset
+  @Environment(\.expandedSidebarWidth) private var expandedWidth
   @ViewBuilder let words: Words
   @ViewBuilder let detail: Detail
   @ViewBuilder let text: TextPane
@@ -26,9 +27,10 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
       // The search and reading tools may still be moving in from the old,
       // wider column. Keep room for their layers until the divider covers them.
       let listCanvas = max(list, ReadingTabs.minimumListWidth(sidebarHidden: true))
-      let maxInspector = max(
-        0, width - ReadingTabs.minimumReaderWidth(sidebarHidden: sidebarHidden) - 1)
-      let side = min(465, max(310, width * 0.40), maxInspector)
+      let side = ColumnLayout.inspector(width: width, sidebarHidden: sidebarHidden)
+      let layout = ColumnLayout(
+        window: geo.size.width, sidebar: expandedWidth,
+        preferredList: listWidth + drag)
       let bodyWidth = inspecting ? max(0, width - side - 1) : width
       let split = reading ? bodyWidth : list
       let paper = Color(nsColor: .textBackgroundColor)
@@ -51,6 +53,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
         ) {
           text.environment(\.columnWidth, bodyWidth)
             .environment(\.readingColumn, inspecting)
+            .environment(\.textColumnWidth, layout.article)
             .frame(width: bodyWidth, height: geo.size.height)
             .frame(width: geo.size.width, alignment: .leading)
             .background(paper)
@@ -66,9 +69,11 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
         ) {
           ZStack(alignment: .leading) {
             detail
+              .environment(\.textColumnWidth, layout.detail)
               .frame(width: max(0, width - list - 1), height: geo.size.height)
               .paneVisible(!reading)
             inspector
+              .environment(\.textColumnWidth, layout.definition)
               .frame(width: side, height: geo.size.height)
               // Keep the outgoing inspector visible until its layer clears the window.
               .paneVisible(reading, interactive: inspecting)

@@ -13,9 +13,19 @@ enum Motion {
     }
   }
 
+  // Spread pane and tab motion over their full duration. Linear time control
+  // points bound the peak step even when a 60 Hz display misses a refresh.
+  private var curve: (x1: Double, y1: Double, x2: Double, y2: Double) {
+    switch self {
+    case .selection, .pane: (1.0 / 3, 0.16, 2.0 / 3, 1)
+    case .feedback: (0.28, 0.20, 0.32, 1)
+    }
+  }
+
   func animation(reduced: Bool) -> Animation? {
     guard !reduced else { return nil }
-    return .timingCurve(0.28, 0.20, 0.32, 1, duration: duration)
+    let c = curve
+    return .timingCurve(c.x1, c.y1, c.x2, c.y2, duration: duration)
   }
 }
 
@@ -49,8 +59,16 @@ extension Motion {
       lens.duration = duration
       group.animations?.append(lens)
     }
+    // The model layer already has the final position. Hold the additive
+    // starting offset until the compositor starts the first animation frame.
+    group.fillMode = .backwards
     group.duration = duration
-    group.timingFunction = CAMediaTimingFunction(controlPoints: 0.28, 0.20, 0.32, 1)
+    let c = curve
+    // An interrupted slide is still contributing velocity. Start the
+    // additional displacement at rest to avoid a one-frame counterstep.
+    let inFlight = layer.animationKeys()?.contains { $0.hasPrefix(prefix) } == true
+    group.timingFunction = CAMediaTimingFunction(
+      controlPoints: Float(c.x1), inFlight ? 0 : Float(c.y1), Float(c.x2), Float(c.y2))
     let rate = Float(screen.maximumFramesPerSecond)
     if rate > 0 {
       group.preferredFrameRateRange = CAFrameRateRange(

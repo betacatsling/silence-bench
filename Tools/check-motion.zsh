@@ -26,9 +26,10 @@ echo "Motion recordings: $out"
 failures=0
 runs=0
 run_motion_case() {
-  local w=$1 h=$2 display=$3 folder="$out/display-$3-$1x$2"
+  local w=$1 h=$2 display=$3 appearance=$4 folder="$out/display-$3-$1x$2-$4"
+  echo "Display $display, ${w}x${h}, $appearance"
   (( ++runs ))
-  if ! Tools/Motion/run.zsh "$folder" "$w" "$h" "$display"; then
+  if ! Tools/Motion/run.zsh "$folder" "$w" "$h" "$display" "$appearance"; then
     echo "Capture failed: $folder" >&2
     (( ++failures ))
     return
@@ -39,17 +40,19 @@ run_motion_case() {
   done
 }
 if [[ "$input" == --record ]]; then
-  run_motion_case "${2:?width}" "${3:?height}" "${4:-0}"
+  run_motion_case "${2:?width}" "${3:?height}" "${4:-0}" "${5:-light}"
 else
   .build/motion-record --screens > "$out/screens.txt"
   while read -r display width height hz; do
     if (( width < 920 || height < 642 )); then continue; fi
-    run_motion_case 920 642 "$display"
-    if (( width >= 1150 && height >= 740 )); then run_motion_case 1150 740 "$display"; fi
-    if (( width >= 1300 && height >= 800 )); then
-      run_motion_case "$(( width < 1660 ? width : 1660 ))" "$(( height < 980 ? height : 980 ))" "$display"
-    fi
+    for appearance in light dark; do
+      run_motion_case 920 642 "$display" "$appearance"
+      if (( width >= 1150 && height >= 740 )); then run_motion_case 1150 740 "$display" "$appearance"; fi
+      if (( width >= 1300 && height >= 800 )); then
+        run_motion_case "$(( width < 1660 ? width : 1660 ))" "$(( height < 980 ? height : 980 ))" "$display" "$appearance"
+      fi
+    done
   done < "$out/screens.txt"
 fi
-echo "$runs window sizes tested, $failures failed recordings"
+echo "$runs window and appearance combinations tested, $failures failed recordings"
 (( runs > 0 && failures == 0 ))

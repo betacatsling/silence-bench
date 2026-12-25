@@ -29,6 +29,7 @@ struct SidebarDisclosure {
 
 struct LibrarySidebar: View {
   @Binding var disclosure: SidebarDisclosure
+  let searching: Bool
   @EnvironmentObject private var store: Store
 
   var body: some View {
@@ -87,6 +88,14 @@ struct LibrarySidebar: View {
                 Text(group.replacingOccurrences(of: "　", with: " ")).lineLimit(1)
               }.padding(.leading, 10).tag(Scope.group(book, group)).help(group)
             }
+          }
+          // Keep disclosure metadata in the sidebar, below the chapters. It
+          // must not change the first row of either the chapter or word list.
+          if !searching, disclosure.expandedBook == book, let counts = store.openBookCounts(book) {
+            Text(counts.summary)
+              .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+              .lineLimit(1).minimumScaleFactor(0.85).padding(.leading, 8)
+              .help(counts.summary)
           }
         }
       }

@@ -29,4 +29,6 @@ with open("Examples/Coast.csv", encoding="utf-8-sig") as source:
         text += example.replace("**", "") + "\n\n"
 article = dict(id=str(uuid4()), book=book, title=title, text=text, source="", path="",
                styles=[dict(kind="title", range=[0, length(title)])], marks=marks)
+# A second book exercises real scope changes without touching a personal library.
+entries.append(dict(id=str(uuid4()), book="远洋摘录", data=entries[1]["data"].copy()))
 (folder / "Library.json").write_text(json.dumps(dict(entries=entries, articles=[article])))

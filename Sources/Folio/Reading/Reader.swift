@@ -45,7 +45,10 @@ struct Reader<Words: View, Detail: View>: View {
       if let displayed {
         VStack(spacing: 0) {
           controls(displayed)
-          ReadingText(article: displayed, active: mark?.id, jump: jump, size: size, choose: select)
+          TextColumn {
+            ReadingText(
+              article: displayed, active: mark?.id, jump: jump, size: size, choose: select)
+          }
         }
       }
     } inspector: {

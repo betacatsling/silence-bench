@@ -19,7 +19,7 @@ struct MainWindow: View {
         Session().id(store.runID)
       } else {
         LibrarySplit(hidden: $sidebarHidden) {
-          LibrarySidebar(disclosure: $disclosure)
+          LibrarySidebar(disclosure: $disclosure, searching: searching)
         } detail: {
           Reader(
             article: store.reading.flatMap { store.article($0.articleID) },
@@ -27,7 +27,7 @@ struct MainWindow: View {
           ) {
             VStack(spacing: 0) {
               ListHeading(
-                expandedBook: disclosure.expandedBook, sidebarHidden: sidebarHidden,
+                sidebarHidden: sidebarHidden,
                 showsTabs: tabs, searching: $searching)
               if store.scope == .notebook { NotebookList() } else { VocabularyList() }
             }

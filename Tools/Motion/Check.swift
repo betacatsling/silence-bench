@@ -50,7 +50,7 @@ struct Check {
   // for rounding and chroma noise. A delayed capture can also trip this check.
   mutating func track(
     _ label: String, _ key: KeyPath<Sample, Int>, target: Int,
-    jitter: Int = 5, reverse: Bool = false
+    jitter: Int = 5, reverse: Bool = false, openingRight: Bool = false
   ) {
     let values = frames.map { $0[keyPath: key] }
     guard let start = values.first, let end = values.last, !values.contains(-1) else {
@@ -64,7 +64,7 @@ struct Check {
     if reverse && travel < 35 { issues.append(label + " no reversal") }
     if largest > max(jitter * 2, Int(Double(travel) * 0.24) + 4) { issues.append(label + " jump") }
     var direction = end >= start ? 1 : -1
-    if reverse { direction = label == "inspector" ? 1 : -1 }
+    if reverse { direction = openingRight ? 1 : -1 }
     var extreme = start
     var turned = false
     for x in values {
@@ -81,6 +81,21 @@ struct Check {
         }
       }
     }
+  }
+
+  // The title or headword should travel with the center of its own column,
+  // even if its two edges move by different distances. Lower lines should
+  // stay on the same baseline instead of jumping when a sentence rewraps.
+  mutating func checkText(article: Bool, shift: Int, reverse: Bool = false) {
+    let x: KeyPath<Sample, Int> = article ? \.headingX : \.wordX
+    let y: KeyPath<Sample, Int> = article ? \.sentenceY : \.noteY
+    let label = article ? "title" : "headword"
+    let start = frames[0][keyPath: x]
+    track(label, x, target: start + shift, reverse: reverse, openingRight: article)
+    let rows = frames.map { $0[keyPath: y] }
+    let drift = rows.max()! - rows.min()!
+    report.append("lineΔ=\(drift)")
+    if rows.contains(-1) || drift > 4 { issues.append("text reflow") }
   }
 
   // Study answers and system settings replace content instantly. Check for
@@ -116,7 +131,10 @@ struct Check {
         track("glass", \.tab, target: w / 2 + (action == "previewWords" ? 6 : -48), jitter: 9)
       } else if let index = ["general", "audio", "dictionary", "shortcuts"].firstIndex(of: action) {
         replacement()
-        if abs(b.settingsTab - (w / 2 + (index * 56 - 84))) > 8 {
+        // General is the first tab. The other three are aligned to the
+        // right end of the centered toolbar, even with extra tabs in between.
+        let expected = index == 0 ? initial.settingsTab : w - initial.settingsTab - (3 - index) * 56
+        if initial.settingsTab < 0 || abs(b.settingsTab - expected) > 8 {
           issues.append("wrong settings tab")
         }
       } else {
@@ -144,6 +162,8 @@ struct Check {
       track(
         "glass", \.tab, target: (hide ? 162 : tabX) + (reading ? 0 : 54), jitter: 16,
         reverse: reverse)
+      let leftChange = reading ? (hide ? -inset : inset) : 0
+      checkText(article: reading, shift: (x - a.divider + leftChange) / 2, reverse: reverse)
       if frames.contains(where: { abs($0.star - (w - 28)) > 6 }) { issues.append("star drift") }
       if !reading && frames.contains(where: { !$0.searchVisible }) {
         issues.append("search clipped")
@@ -154,8 +174,34 @@ struct Check {
     case "closeInspector", "openInspector", "reverseInspector":
       track(
         "inspector", \.divider, target: action == "closeInspector" ? w : readX,
+        reverse: action == "reverseInspector", openingRight: true)
+      checkText(
+        article: true, shift: ((action == "closeInspector" ? w : readX) - a.divider) / 2,
         reverse: action == "reverseInspector")
       if frames.contains(where: { abs($0.tab - tabX) > 16 }) { issues.append("reading tab moved") }
+    case "all", "stars", "otherBook", "coast", "fold", "unfold", "chapter":
+      if action == "fold" || action == "unfold" {
+        let expected = action == "unfold"
+        let changes = zip(frames, frames.dropFirst()).filter {
+          $0.chaptersVisible != $1.chaptersVisible
+        }.count
+        if b.chaptersVisible != expected || changes != 1 { issues.append("chapter disclosure") }
+      } else {
+        replacement()
+      }
+      if frames.contains(where: { abs($0.divider - initial.divider) > 4 }) {
+        issues.append("list divider moved")
+      }
+      if ["fold", "unfold", "chapter"].contains(action) {
+        let rowShift = frames.map { abs($0.firstRowY - initial.firstRowY) }.max() ?? 0
+        report.append("rowΔ=\(rowShift)")
+        if initial.firstRowY < 0 || rowShift > 4 {
+          issues.append("word rows moved")
+        }
+        if frames.contains(where: { abs($0.wordX - initial.wordX) > 4 }) {
+          issues.append("word moved")
+        }
+      }
     case "search", "filter", "escape":
       if frames.contains(where: {
         abs($0.lowerDivider - initial.divider) > 3 || abs($0.star - (w - 28)) > 6
