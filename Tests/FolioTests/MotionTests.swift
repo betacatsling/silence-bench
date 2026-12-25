@@ -5,7 +5,7 @@ import XCTest
 
 final class MotionTests: XCTestCase {
   func testReducedMotionBypassesEveryCustomTiming() {
-    for motion in [Motion.feedback, .selection, .pane] {
+    for motion in [Motion.feedback, .selection, .sidebar, .pane] {
       XCTAssertNil(motion.animation(reduced: true))
       XCTAssertNotNil(motion.animation(reduced: false))
     }
@@ -110,7 +110,7 @@ final class MotionTests: XCTestCase {
     window.contentView = host
     func update(_ inspecting: Bool, x: CGFloat, reduced: Bool = false) {
       host.update(
-        reading: true, inspecting: inspecting, sidebarHidden: false,
+        reading: true, inspecting: inspecting,
         destination: x, revealFrom: nil, reduceMotion: reduced)
     }
     func activeSlides() -> Int {
@@ -131,7 +131,7 @@ final class MotionTests: XCTestCase {
     _ = NSApplication.shared
     guard NSScreen.main != nil else { throw XCTSkip("Requires a display") }
     let image = NSImage(size: NSSize(width: 20, height: 10))
-    let panel = PaneMotion(reading: false, sidebarHidden: false, destination: 222) { Color.clear }
+    let panel = PaneMotion(reading: false, destination: 222) { Color.clear }
     func content(_ theme: BenchTheme, fit: Bool) -> some View {
       panel.environment(\.benchTheme, theme).environment(\.fitBackground, fit)
         .environment(\.customBackdrop, fit ? image : nil)
@@ -161,6 +161,21 @@ final class MotionTests: XCTestCase {
     XCTAssertTrue(values.customBackdrop === image)
     XCTAssertFalse((pane.layer?.animationKeys() ?? []).contains { $0.hasPrefix("bench.slide.") })
     XCTAssertEqual(values.backgroundStrength, 0.8)
+  }
+
+  func testSearchAndRowEdgesFollowSidebarThroughReversals() {
+    let columns = SidebarColumns(window: 1150, sidebar: 222)
+    for step in [0, 1, 4, 7, 3, 0, 5, 9, 10] {
+      let progress = CGFloat(step) / 10
+      let width = columns.listWidth(preferred: 246, drag: 0, progress: progress)
+      let divider = 222 * progress + width
+      XCTAssertEqual(divider, 308 + 160 * progress, accuracy: 0.001)
+    }
+    // Drag from the visible edge even if the saved preference is out of range.
+    XCTAssertEqual(columns.listWidth(preferred: 246, drag: 10, progress: 0), 318)
+    let narrow = SidebarColumns(window: 920, sidebar: 350)
+    XCTAssertEqual(narrow.listWidth(preferred: 380, drag: -8, progress: 1), 212)
+    XCTAssertEqual(narrow.listWidth(preferred: 380, drag: 0, progress: 0.5), 300)
   }
 
   func testTextColumnsFitEverySidebarStateAndStillRespondToResizing() {

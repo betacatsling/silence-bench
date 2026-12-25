@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ReferencePane: View {
   @Environment(\.benchAccent) private var accent: Color
+  @Environment(\.colorScheme) private var scheme
   let word: String
   let scroll: ScrollViewProxy
   var showsHeadword = true
@@ -15,13 +16,15 @@ struct ReferencePane: View {
   @EnvironmentObject private var settings: AppSettings
   @Environment(\.openSettings) private var openSettings
   @LocalState private var term = ""
-  @LocalState private var hits = [DictionaryLookup]()
-  @LocalState private var loaded: [String] = []
+  @LocalState private var loaded: (query: DictionaryQuery, hits: [DictionaryLookup])?
   @LocalState private var expandedSources = Set<String>()
 
   private var target: String { term.isEmpty ? word : term }
-  private var query: [String] { [target] + settings.dictionaries }
-  private var busy: Bool { query != loaded }
+  private var query: DictionaryQuery { DictionaryQuery(target, sources: settings.dictionaries) }
+  private var matches: [DictionaryLookup]? {
+    if let loaded, loaded.query == query { return loaded.hits }
+    return DictionaryCache.shared.cached(query)
+  }
   private func title(_ name: String) -> String {
     name == Reference.system ? L("系统词典", "System Dictionary") : name
   }
@@ -31,12 +34,13 @@ struct ReferencePane: View {
   }
 
   var body: some View {
+    let hits = matches
     VStack(alignment: .leading, spacing: 15) {
       HStack {
         Label(L("词典释义", "Dictionary"), systemImage: "character.book.closed").font(.headline)
           .fixedSize(horizontal: true, vertical: false)
         Spacer()
-        sourceMenu
+        sourceMenu(hits)
       }.id(Anchor.top)
       if !term.isEmpty {
         Button {
@@ -46,13 +50,13 @@ struct ReferencePane: View {
         }.buttonStyle(.plain).foregroundStyle(accent)
       }
       if showsHeadword || !term.isEmpty { heading }
-      if busy {
+      if hits == nil {
         ProgressView().controlSize(.small)
-      } else if !hits.isEmpty {
+      } else if let hits, !hits.isEmpty {
         LazyVStack(alignment: .leading, spacing: 26) {
           ForEach(hits, id: \.source) { hit in
             VStack(alignment: .leading, spacing: 12) {
-              sectionTitle(hit)
+              sectionTitle(hit, first: hit.source == hits.first?.source)
               definition(hit)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,23 +68,18 @@ struct ReferencePane: View {
           .foregroundStyle(.secondary)
       }
     }.frame(maxWidth: .infinity, alignment: .leading)
+      .onGeometryChange(for: ArticlePreviews.Style.self) { [scheme] geometry in
+        ArticlePreviews.Style(width: geometry.size.width, dark: scheme == .dark)
+      } action: { style in
+        if store.reading == nil { ArticlePreviews.shared.viewport.style = style }
+      }
       .onChange(of: target) { jump(to: .top) }
       .task(id: query) {
         let request = query
-        let t = target
-        let sources = settings.dictionaries
         expandedSources.removeAll()
-        let work = Task.detached(priority: .userInitiated) {
-          DictionaryLookup.search(term: t, sources: sources)
-        }
-        let matches = await withTaskCancellationHandler {
-          await work.value
-        } onCancel: {
-          work.cancel()
-        }
-        guard !Task.isCancelled, request == query else { return }
-        hits = matches
-        loaded = request
+        let hits = await DictionaryCache.shared.load(request)
+        guard !Task.isCancelled else { return }
+        loaded = (request, hits)
       }
   }
 
@@ -107,7 +106,7 @@ struct ReferencePane: View {
     }
   }
 
-  private func sectionTitle(_ hit: DictionaryLookup) -> some View {
+  private func sectionTitle(_ hit: DictionaryLookup, first: Bool) -> some View {
     let back = L("返回词典目录", "Back to dictionaries")
     return HStack(spacing: 10) {
       Text(title(hit.source))
@@ -118,7 +117,7 @@ struct ReferencePane: View {
         .accessibilityIdentifier("folio.dictionary.source." + hit.source)
       Rectangle().fill(Color(nsColor: .separatorColor)).frame(minWidth: 12, maxWidth: .infinity)
         .frame(height: 1).layoutPriority(-1).accessibilityHidden(true)
-      if hit.source != hits.first?.source {
+      if !first {
         Button {
           jump(to: .top)
         } label: {
@@ -129,10 +128,10 @@ struct ReferencePane: View {
     }.padding(.top, 4)
   }
 
-  private var sourceMenu: some View {
+  private func sourceMenu(_ hits: [DictionaryLookup]?) -> some View {
     let label = L("词典目录", "Dictionaries")
     return Menu {
-      if !busy {
+      if let hits {
         ForEach(settings.dictionaries, id: \.self) { name in
           let hit = hits.first { $0.source == name }
           Button(menuTitle(name, hit)) { jump(to: .source(name)) }
@@ -206,7 +205,7 @@ struct ReferencePane: View {
     let expanded = expandedSources.contains(hit.source)
     let rows = expanded ? hit.rows : (hit.focus ?? hit.rows)
     if let url = hit.archive, let html = rows.first {
-      Article(url: url, bodyHTML: html, term: target) { next in
+      Article(url: url, bodyHTML: html, term: target, usesPreview: store.reading == nil) { next in
         term = next.normal == word.normal ? "" : next
       } heading: { info in
         if !info.pronunciation.isEmpty || !info.partOfSpeech.isEmpty {

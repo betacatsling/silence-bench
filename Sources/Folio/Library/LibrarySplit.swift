@@ -4,25 +4,37 @@ extension FocusedValues {
   @Entry var librarySidebarHidden: Binding<Bool>?
 }
 
+private extension EnvironmentValues {
+  @Entry var sidebarReveal: CGFloat = 1
+}
+
+// Observe progress outside LibrarySidebar.body so the list and its row
+// counts do not need rebuilding on every frame. Leave the tint underneath.
+struct SidebarFade: ViewModifier {
+  @Environment(\.sidebarReveal) private var reveal
+
+  func body(content: Content) -> some View {
+    content.opacity(reveal)
+  }
+}
+
 /// The native split supplies the draggable divider. The reader sits above its
 /// detail area so every column moves in one coordinate space, the window.
 struct LibrarySplit<Sidebar: View, Detail: View>: View {
   @Binding var hidden: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ViewBuilder let sidebar: Sidebar
   @ViewBuilder let detail: Detail
   @LocalState private var width: CGFloat = 222
 
-  // Dragging the system divider all the way left collapses the native column
-  // itself. In that case there is no additional distance to translate.
+  // Dragging the divider can also collapse the native column.
   @LocalState private var columns = NavigationSplitViewVisibility.all
 
   var body: some View {
     GeometryReader { geometry in
-      let shift = hidden && columns == .all ? width : 0
       NavigationSplitView(columnVisibility: $columns) {
         sidebar
           .toolbar(removing: .sidebarToggle)
-          .background(SidebarMotion(shift: shift))
           .onGeometryChange(for: CGFloat.self) {
             $0.size.width
           } action: { size in
@@ -35,11 +47,9 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
       } detail: {
         Color(nsColor: .textBackgroundColor)
       }
-      .frame(width: geometry.size.width + shift, height: geometry.size.height)
-      .offset(x: -shift)
-      detail
-        .environment(\.sidebarInset, hidden ? 0 : width)
-        .environment(\.expandedSidebarWidth, width)
+      .frame(width: geometry.size.width, height: geometry.size.height)
+      .modifier(SidebarLayout(width: width, reveal: hidden ? 0 : 1, detail: detail))
+      .animation(Motion.sidebar.animation(reduced: reduceMotion), value: hidden)
     }
     .onChange(of: columns) {
       hidden = columns == .detailOnly || columns == .doubleColumn
@@ -57,24 +67,30 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
   }
 }
 
-private struct SidebarMotion: NSViewRepresentable {
-  let shift: CGFloat
+private struct SidebarLayout<Detail: View>: ViewModifier, Animatable {
+  let width: CGFloat
+  var reveal: CGFloat
+  let detail: Detail
 
-  func makeNSView(context: Context) -> Marker { Marker() }
-
-  func updateNSView(_ marker: Marker, context: Context) {
-    let previous = marker.shift
-    marker.shift = shift
-    guard previous != shift else { return }
-    var ancestor = marker.superview
-    while let view = ancestor, !(view is NSSplitView) { ancestor = view.superview }
-    guard let layer = ancestor?.layer else { return }
-    Motion.pane.slide(
-      layer, from: -previous, to: -shift, on: marker.window?.screen,
-      animated: !context.environment.accessibilityReduceMotion)
+  nonisolated var animatableData: CGFloat {
+    get { reveal }
+    set { reveal = newValue }
   }
 
-  final class Marker: NSView {
-    var shift: CGFloat = 0
+  func body(content: Content) -> some View {
+    let progress = min(1, max(0, reveal))
+    let headingTravel = ReadingTabs.leadingInset(sidebarHidden: true) - ControlMetrics.inset
+    ZStack(alignment: .leading) {
+      // Keep the native list at full width. The opaque reader covers it from
+      // the right, using the same progress as the stationary labels and icons.
+      content
+        .environment(\.sidebarReveal, progress)
+        .allowsHitTesting(progress == 1)
+      detail
+        .environment(\.sidebarInset, width * progress)
+        .environment(\.expandedSidebarWidth, width)
+        .environment(\.listHeadingInset, ControlMetrics.inset + (1 - progress) * headingTravel)
+    }
+    .transaction { $0.animation = nil }
   }
 }

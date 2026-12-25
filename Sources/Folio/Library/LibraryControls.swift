@@ -4,7 +4,7 @@ struct ListHeading: View {
   @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
-  let sidebarHidden: Bool
+  @Environment(\.listHeadingInset) private var leading
   let showsTabs: Bool
   @Binding var searching: Bool
   @FocusState var focused: Bool
@@ -20,8 +20,7 @@ struct ListHeading: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      ControlBar(avoidsWindowButtons: sidebarHidden) {
-        if sidebarHidden { Color.clear.frame(width: ControlMetrics.height) }
+      ControlBar {
         if searching || !store.query.isEmpty {
           SearchControl(
             prompt: L("搜索", "Search"), query: $store.query, focused: $focused,
@@ -30,30 +29,23 @@ struct ListHeading: View {
           if showsTabs {
             Color.clear.frame(width: ReadingTabs.width)
           } else {
-            PaneMotion(
-              reading: false, sidebarHidden: sidebarHidden,
-              destination: ReadingTabs.leadingInset(sidebarHidden: sidebarHidden)
-            ) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(store.scope.title).font(
-                  .system(size: 14, weight: .semibold)
-                )
-                .lineLimit(1)
-                let count = store.scope == .notebook ? store.marked.count : store.visible.count
-                Text(L("\(count) 个词条", "\(count) entries")).font(.system(size: 12))
-                  .foregroundStyle(.secondary)
-              }.frame(maxWidth: .infinity, alignment: .leading).help(store.scope.title)
-            }.frame(height: ControlMetrics.height)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(store.scope.title).font(
+                .system(size: 14, weight: .semibold)
+              )
+              .lineLimit(1)
+              let count = store.scope == .notebook ? store.marked.count : store.visible.count
+              Text(L("\(count) 个词条", "\(count) entries")).font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading).help(store.scope.title)
           }
           Spacer(minLength: 0)
-          ColumnTools(anchor: .trailing) {
-            IconAction(symbol: "magnifyingglass", title: ShortcutAction.search.title) {
-              openSearch()
-            }
-            .controlSurface()
-          }
+          IconAction(symbol: "magnifyingglass", title: ShortcutAction.search.title) {
+            openSearch()
+          }.controlSurface()
         }
       }
+      .padding(.leading, leading - ControlMetrics.inset)
       .background(
         Button("", action: openSearch).keyboardShortcut(
           store.reading == nil ? settings.shortcuts[.search] : nil

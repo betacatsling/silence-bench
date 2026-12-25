@@ -48,6 +48,7 @@ struct LibrarySidebar: View {
       sources.frame(maxHeight: .infinity).clipped()
       sidebarTools
     }
+    .modifier(SidebarFade())
     .background {
       if theme != .classic { bookTint.opacity(0.055) }
     }

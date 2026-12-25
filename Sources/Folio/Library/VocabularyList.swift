@@ -22,6 +22,7 @@ struct VocabularyList: View {
           Text(entry[.meaning].isEmpty ? entry[.definition] : entry[.meaning])
         }
         .tag(entry.id)
+        .prefetchDictionary(entry.word)
         .contextMenu {
           Button(entry.starred ? L("取消收藏", "Remove Bookmark") : L("添加收藏", "Add Bookmark")) {
             store.star(entry)

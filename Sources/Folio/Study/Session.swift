@@ -53,6 +53,7 @@ struct Session: View {
         Group {
           if store.revealed { back(entry) } else { front(entry) }
         }.id(store.position).frame(maxWidth: .infinity, maxHeight: .infinity)
+          .prefetchDictionary(entry.word)
         if !message.isEmpty { Text(message).foregroundStyle(.red) }
         actions.glassGroup().padding(.horizontal, 24).padding(.vertical, 25)
       }

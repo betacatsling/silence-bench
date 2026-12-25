@@ -6,6 +6,7 @@ struct WordDetail<Content: View>: View {
   enum Layout { case standard, inspector }
 
   @Environment(\.textColumnWidth) private var measure
+  @Environment(\.wordTextOffset) private var offset
   let word: String
   var layout: Layout = .standard
   var showsHeadword = true
@@ -15,14 +16,15 @@ struct WordDetail<Content: View>: View {
     TextColumn {
       document
     }
+    .offset(x: offset)
   }
 
   private var document: some View {
-    let padding: CGFloat = layout == .inspector ? 26 : 38
+    let padding = layout == .inspector ? ColumnLayout.inspectorPadding : ColumnLayout.detailPadding
     let contentWidth = max(0, min(680, (measure ?? 756) - 2 * padding))
     return ScrollViewReader { proxy in
       ScrollView {
-        VStack(alignment: .leading, spacing: layout == .inspector ? 21 : 24) {
+        VStack(alignment: .leading, spacing: 24) {
           content
           Divider()
           ReferencePane(word: word, scroll: proxy, showsHeadword: showsHeadword).id(word)
@@ -42,6 +44,14 @@ struct Headword: View {
     case compact = 38
     case standard = 42
     case study = 66
+
+    var minimumScale: CGFloat {
+      switch self {
+      case .standard: 1  // Wrap the same entry at its natural size in both columns.
+      case .study: 0.55
+      case .compact, .reference: 0.7
+      }
+    }
   }
 
   let word: String
@@ -57,7 +67,7 @@ struct Headword: View {
       .font(
         .system(size: size.rawValue, weight: size == .reference ? .bold : .semibold, design: .serif)
       )
-      .minimumScaleFactor(size == .study ? 0.55 : 0.7)
+      .minimumScaleFactor(size.minimumScale)
       .fixedSize(horizontal: false, vertical: true)
       .textSelection(.enabled)
       .accessibilityAddTraits(.isHeader)
@@ -106,7 +116,6 @@ struct PronunciationRow: View {
   let word: String
   let ipa: String
   enum Size: CGFloat {
-    case compact = 16
     case standard = 17
     case study = 21
   }
@@ -116,7 +125,7 @@ struct PronunciationRow: View {
     HStack(spacing: 12) {
       if !ipa.isEmpty {
         Text(ipa).font(.system(size: size.rawValue)).foregroundStyle(.secondary)
-          .lineLimit(size == .compact ? 1 : nil).minimumScaleFactor(0.75)
+          .minimumScaleFactor(size == .study ? 0.75 : 1)
       }
       Pronunciation(text: word)
     }

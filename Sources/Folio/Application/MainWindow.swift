@@ -26,9 +26,7 @@ struct MainWindow: View {
             sidebarHidden: sidebarHidden, showsTabs: tabs
           ) {
             VStack(spacing: 0) {
-              ListHeading(
-                sidebarHidden: sidebarHidden,
-                showsTabs: tabs, searching: $searching)
+              ListHeading(showsTabs: tabs, searching: $searching)
               if store.scope == .notebook { NotebookList() } else { VocabularyList() }
             }
           } detail: {

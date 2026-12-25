@@ -196,6 +196,13 @@ struct Check {
         issues.append("search clipped")
       }
     case "read", "words":
+      // The linked example starts on the same word in both modes. A smooth
+      // divider can still hide an abrupt font change on the first frame.
+      let widths = frames.map(\.wordWidth)
+      let drift = widths.max()! - widths.min()!
+      report.append("wordWidthΔ=\(drift)")
+      if widths.contains(-1) || drift > 3 { issues.append("headword resized or missing") }
+      track("headword", \.wordX, target: action == "read" ? readX + 26 : initial.wordX)
       track("divider", \.divider, target: action == "read" ? readX : initial.divider)
       track("glass", \.tab, target: tabX + (action == "read" ? 0 : 54), jitter: 13)
     case "closeInspector", "openInspector", "reverseInspector":
@@ -229,6 +236,24 @@ struct Check {
           issues.append("word moved")
         }
       }
+    case "hideSearch", "showSearch", "reverseSearch":
+      let reverse = action == "reverseSearch"
+      let hide = action == "hideSearch"
+      track(
+        "divider", \.lowerDivider, target: hide ? max(308, list) : initial.divider, reverse: reverse
+      )
+      track("magnifier", \.searchX, target: hide ? 146 : inset + 30, reverse: reverse)
+      // macOS may still be dismissing its search suggestions in the lead-in.
+      // Ignore only covered frames before the gesture, never a missing badge
+      // once either the field or divider has started moving.
+      let visible = frames.drop {
+        $0.divider == w && $0.bookmarkX == -1 && $0.lowerDivider == a.lowerDivider
+          && $0.searchX == a.searchX
+      }
+      let drift = visible.map { abs($0.lowerDivider - $0.bookmarkX - 19) }.max() ?? w
+      report.append("bookmarkΔ=\(drift)")
+      if drift > 6 { issues.append("row detached from divider") }
+      if frames.contains(where: { !$0.searchVisible }) { issues.append("clear button clipped") }
     case "search", "filter", "escape":
       if frames.contains(where: {
         abs($0.lowerDivider - initial.divider) > 3 || abs($0.star - (w - 28)) > 6

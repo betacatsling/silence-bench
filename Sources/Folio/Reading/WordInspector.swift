@@ -54,24 +54,23 @@ struct WordInspector: View {
     VStack(spacing: 0) {
       controls
       WordDetail(word: term, layout: .inspector, showsHeadword: false) {
-        VStack(alignment: .leading, spacing: 10) {
-          if entry != nil {
-            Label(
-              term != surface ? surface : article.title,
-              systemImage: term != surface ? "text.quote" : "book.closed"
-            )
-            .font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(2)
-          }
-          Headword(term, size: .compact)
-          HStack(spacing: 12) {
-            PronunciationRow(word: term, ipa: entry?[.ipa] ?? "", size: .compact)
-            Spacer()
-            if entry == nil { PersonalStars(word: term, source: source).fixedSize() }
+        if let entry {
+          EntryHeading(
+            entry: entry, source: term != surface ? surface : article.title,
+            symbol: term != surface ? "text.quote" : "book.closed")
+        } else {
+          VStack(alignment: .leading, spacing: 10) {
+            Headword(term, size: .compact)
+            HStack(spacing: 12) {
+              Pronunciation(text: term)
+              Spacer()
+              PersonalStars(word: term, source: source).fixedSize()
+            }
           }
         }
         let saved = store.library.notebook?[term.normal]?.saved(source)
         if saved == nil, let entry, !entry[.meaning].isEmpty || !entry[.definition].isEmpty {
-          ContextMeaning(entry: entry, compact: true).textSelection(.enabled)
+          ContextMeaning(entry: entry).textSelection(.enabled)
         }
         if let entry {
           let original =
@@ -81,7 +80,7 @@ struct WordInspector: View {
           Passage(
             source: saved?.source ?? (scene.isEmpty ? article.title : scene),
             example: saved?.example ?? (original ? entry[.example] : source.example),
-            translation: saved?.translation ?? source.translation, compact: true
+            translation: saved?.translation ?? source.translation
           ) {
             Button {
               store.showVocabulary(article, selected: entry.id)

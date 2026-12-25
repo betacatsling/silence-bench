@@ -26,11 +26,12 @@ struct Sample {
   let height: Int
   let side, tab, divider, star: Int
   let searchVisible: Bool
+  let searchX, bookmarkX: Int
   let chaptersVisible: Bool
   let lowerDivider: Int
   let studyButton, libraryButton, settingsTab: Int
   let ink: [UInt8]
-  let headingX, wordX, sentenceY, noteY, firstRowY: Int
+  let headingX, wordX, wordWidth, sentenceY, noteY, firstRowY: Int
 
   let selectedTheme: MotionTheme?
   let imageLayout: MotionTheme?
@@ -129,6 +130,7 @@ struct Sample {
       }
       headingX = -1
       wordX = -1
+      wordWidth = -1
       sentenceY = -1
       noteY = -1
       firstRowY = -1
@@ -138,6 +140,8 @@ struct Sample {
       studyButton = -1
       libraryButton = -1
       searchVisible = false
+      searchX = -1
+      bookmarkX = -1
       chaptersVisible = false
       lowerDivider = -1
       return
@@ -167,7 +171,23 @@ struct Sample {
     func primary(_ x: Int, _ y: Int) -> Bool {
       tint(x, y) > 22 && green(x, y) < 176 && green(x, y) > 30
     }
-    side = (0..<360).last { primary($0, 73) } ?? 0
+    // The study button fades in place. Also compare its unlabeled stripe
+    // with the paper above it. Require a solid patch to exclude title glyphs.
+    side =
+      (0..<360).last { x in
+        if primary(x, 73) { return true }
+        guard x >= 7 else { return false }
+        return (x - 7...x).allSatisfy { i in
+          // The article filter also has colored ink at y=61, but ends
+          // above the bottom of the study button.
+          // In dark palettes the dimmed accent loses chroma first. Its two
+          // edges still have a consistent luminance contrast with the paper.
+          let contrast = green(i, 61) - green(i, 51)
+          if isDark { return contrast > 8 && green(i, 85) - green(i, 51) > 8 }
+          return tint(i, 61) - tint(i, 51) > 9 && tint(i, 85) - tint(i, 51) > 9
+            && abs(contrast) > 12
+        }
+      } ?? 0
     tab = Self.center(max(128, side + 20)..<min(510, w)) { x in
       // The top of the moving lens is brighter than dark glass and darker
       // than light glass, even on palettes without any teal.
@@ -228,24 +248,46 @@ struct Sample {
     // A system suggestion popover can cover the top of the search divider.
     // Use the lower section only if the uninterrupted line is missing.
     lowerDivider = column == w ? rule(start: h / 2) : column
+    let searchDivider = lowerDivider
     var pixels = 0
     for y in 20...34 {
-      for x in (column - 41)...(column - 25) where foreground(x, y) < 155 { pixels += 1 }
+      for x in (searchDivider - 41)...(searchDivider - 25) where foreground(x, y) < 155 {
+        pixels += 1
+      }
     }
     searchVisible = pixels >= 12
+    // In the expanded field, the first glyph past the fixed sidebar
+    // toggle is the magnifier. Coast's first word has an indigo bookmark.
+    // Look for the empty center and both rims of the lens. The field
+    // border and blinking insertion point also have strong vertical edges.
+    searchX =
+      (136..<(searchDivider - 48)).first { x in
+        let center = foreground(x, 26)
+        let top = min(foreground(x, 21), foreground(x, 22))
+        let bottom = min(foreground(x, 30), foreground(x, 31))
+        return center - max(top, bottom) > 38
+      } ?? -1
+    bookmarkX =
+      ((searchDivider - 100)..<searchDivider).last { x in
+        (104...116).filter { y in
+          let i = y * pitch + x * 4
+          return Int(p[i]) - Int(p[i + 2]) > 55
+        }.count >= 3
+      } ?? -1
 
     // Coast begins with the same title, headword and example. Track actual
     // glyph edges and lower text lines independently of the pane's divider.
+    func hasInk(_ column: Int, rows: Range<Int>) -> Bool {
+      var n = 0
+      for y in rows where foreground(column, y) < 124 {
+        n += 1
+        if n >= 3 { return true }
+      }
+      return false
+    }
     func leftInk(from x: Int, to end: Int, rows: Range<Int>) -> Int {
       guard x < end else { return -1 }
-      return (x..<end).first { column in
-        var n = 0
-        for y in rows where foreground(column, y) < 124 {
-          n += 1
-          if n >= 3 { return true }
-        }
-        return false
-      } ?? -1
+      return (x..<end).first { hasInk($0, rows: rows) } ?? -1
     }
     func line(at x: Int, rows: Range<Int>) -> Int {
       guard x >= 0, x + 130 < w else { return -1 }
@@ -262,6 +304,11 @@ struct Sample {
     let word = leftInk(from: column + 10, to: w - 10, rows: 106..<141)
     headingX = title
     wordX = word
+    if word >= 0, let right = (word..<(w - 10)).last(where: { hasInk($0, rows: 106..<141) }) {
+      wordWidth = right - word + 1
+    } else {
+      wordWidth = -1
+    }
     sentenceY = line(at: title, rows: 182..<290)
     noteY = line(at: word, rows: 392..<min(h, 480))
     // The QA list starts 246 points before the divider. Its reading

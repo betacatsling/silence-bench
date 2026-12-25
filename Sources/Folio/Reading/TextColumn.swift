@@ -8,6 +8,15 @@ struct ColumnLayout {
   let article: CGFloat
   let definition: CGFloat
 
+  static let detailPadding: CGFloat = 38
+  static let inspectorPadding: CGFloat = 26
+
+  func wordInsetDifference(detailWidth: CGFloat, inspectorWidth: CGFloat) -> CGFloat {
+    let page = max(0, detailWidth - detail) / 2 + Self.detailPadding
+    let lookup = max(0, inspectorWidth - definition) / 2 + Self.inspectorPadding
+    return page - lookup
+  }
+
   static func inspector(width: CGFloat, sidebarHidden: Bool) -> CGFloat {
     let maxInspector = max(
       0, width - ReadingTabs.minimumReaderWidth(sidebarHidden: sidebarHidden) - 1)
@@ -29,7 +38,6 @@ struct ColumnLayout {
 /// moves. The viewport stays full width so the margins also accept scrolling.
 struct TextColumn<Content: View>: View {
   @Environment(\.textColumnWidth) private var measure
-  @Environment(\.sidebarInset) private var sidebar
   @Environment(\.readingColumn) private var reading
   @ViewBuilder let content: Content
 
@@ -37,11 +45,32 @@ struct TextColumn<Content: View>: View {
     GeometryReader { geo in
       let width = min(measure ?? geo.size.width, geo.size.width)
       let left = ((geo.size.width - width) / 2).rounded(.down)
-      PaneMotion(reading: reading, sidebarHidden: sidebar == 0, destination: left) {
+      PaneMotion(reading: reading, destination: left) {
         content.environment(\.textColumnWidth, width)
           .frame(width: geo.size.width, height: geo.size.height)
       }
       .frame(width: geo.size.width, height: geo.size.height)
     }
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var wordTextOffset: CGFloat = 0
+}
+
+/// The new document is already laid out at its final inset. Slide only its
+/// text from the previous margin, even on the first visit or a reversal.
+/// Keep this modifier on the persistent stack, outside both document IDs.
+struct WordTextPosition: ViewModifier, Animatable {
+  let inset: CGFloat
+  nonisolated var animatableData: CGFloat
+
+  init(inset: CGFloat) {
+    self.inset = inset
+    animatableData = inset
+  }
+
+  func body(content: Content) -> some View {
+    content.environment(\.wordTextOffset, animatableData - inset)
   }
 }

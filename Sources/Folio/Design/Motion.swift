@@ -3,12 +3,13 @@ import SwiftUI
 /// Use the same short, non-overshooting curve for a given distance throughout the app.
 /// Only the moving property gets an animation. Text, selection and hit areas change immediately.
 enum Motion {
-  case feedback, selection, pane
+  case feedback, selection, sidebar, pane
 
   var duration: TimeInterval {
     switch self {
     case .feedback: 0.115
     case .selection: 0.17
+    case .sidebar: 0.20
     case .pane: 0.225
     }
   }
@@ -17,6 +18,8 @@ enum Motion {
   private var curve: (x1: Double, y1: Double, x2: Double, y2: Double) {
     switch self {
     case .selection: (1.0 / 3, 0.16, 2.0 / 3, 1)
+    // Reveal most of the column in the first half, then settle without bouncing.
+    case .sidebar: (0.22, 0, 0.12, 1)
     // A pane and its counter-moving toolbar must use exactly the same
     // easing, even if only one still has a prior animation attached.
     // Limit the initial contribution of a new slide to under 4.5 points
@@ -29,7 +32,8 @@ enum Motion {
   func animation(reduced: Bool) -> Animation? {
     guard !reduced else { return nil }
     let c = curve
-    return .timingCurve(c.x1, c.y1, c.x2, c.y2, duration: duration)
+    let timing = Animation.timingCurve(c.x1, c.y1, c.x2, c.y2, duration: duration)
+    return self == .sidebar ? Animation(SidebarAnimation(timing: timing)) : timing
   }
 }
 
@@ -79,5 +83,31 @@ extension Motion {
         minimum: rate, maximum: rate, preferred: rate)
     }
     layer.add(group, forKey: prefix + UUID().uuidString)
+  }
+}
+
+/// A focused field can delay layout while AppKit updates its field editor.
+/// Keep the reveal continuous even if the next sample is already at the end
+/// of the timing curve. Each reversal has its own SwiftUI animation state.
+private struct SidebarAnimation: CustomAnimation {
+  let timing: Animation
+
+  private enum Progress: AnimationStateKey {
+    static let defaultValue = 0.0
+  }
+
+  func animate<V: VectorArithmetic>(
+    value: V, time: TimeInterval, context: inout AnimationContext<V>
+  ) -> V? {
+    let target = timing.animate(value: value, time: time, context: &context)
+    let distance = value.magnitudeSquared
+    guard distance > 0 else { return nil }
+    let fraction = target.map { sqrt($0.magnitudeSquared / distance) } ?? 1
+    // On a 60 Hz display two layout updates can land in one refresh during
+    // a reversal. Keep their combined travel below a quarter of the column.
+    let next = min(fraction, context.state[Progress.self] + 0.115)
+    context.state[Progress.self] = next
+    guard next < 1 else { return nil }
+    return value.scaled(by: next)
   }
 }

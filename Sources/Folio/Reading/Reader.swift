@@ -14,6 +14,7 @@ struct Reader<Words: View, Detail: View>: View {
     return store.article(id)
   }
   let sidebarHidden: Bool
+  @Environment(\.listHeadingInset) private var leading
   @Environment(\.sidebarInset) private var inset
   let showsTabs: Bool
   @ViewBuilder let words: Words
@@ -63,17 +64,15 @@ struct Reader<Words: View, Detail: View>: View {
     }
     .overlay(alignment: .topLeading) {
       if article != nil || showsTabs {
-        let left = inset + ReadingTabs.leadingInset(sidebarHidden: sidebarHidden)
-        PaneMotion(reading: false, sidebarHidden: sidebarHidden, destination: left) {
-          ReadingTabs(reading: article != nil) {
-            if let article {
-              store.showVocabulary(article, selected: selected?.entryID)
-            } else if let book = store.scope.book {
-              store.showReader(book)
-            }
+        let left = inset + leading
+        ReadingTabs(reading: article != nil) {
+          if let article {
+            store.showVocabulary(article, selected: selected?.entryID)
+          } else if let book = store.scope.book {
+            store.showReader(book)
           }
-          .disabled(article == nil && store.importingBook)
         }
+        .disabled(article == nil && store.importingBook)
         .frame(width: ReadingTabs.width, height: ControlMetrics.barHeight)
         .offset(x: left)
       }
@@ -120,8 +119,7 @@ struct Reader<Words: View, Detail: View>: View {
   }
 
   private func controls(_ article: ReadingArticle) -> some View {
-    ControlBar(avoidsWindowButtons: sidebarHidden) {
-      if sidebarHidden { Color.clear.frame(width: ControlMetrics.height) }
+    ControlBar {
       Color.clear.frame(width: ReadingTabs.width)
       ColumnTools(anchor: .afterTabs) {
         IconAction(symbol: "books.vertical", title: L("文章目录", "Articles")) {
@@ -159,6 +157,7 @@ struct Reader<Words: View, Detail: View>: View {
         }
       }
     }
+    .padding(.leading, leading - ControlMetrics.inset)
   }
 
   private func directory(_ article: ReadingArticle) -> some View {

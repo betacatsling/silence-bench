@@ -78,6 +78,7 @@ struct NotebookList: View {
           }.font(.system(size: 11)).foregroundStyle(.orange).accessibilityLabel(
             L("\(item.stars) 星", "\(item.stars) stars"))
         }.tag(item.id)
+          .prefetchDictionary(item.word)
           .contextMenu {
             ForEach((1...5).reversed(), id: \.self) { n in
               Button(L("标为\(n)星", "Rate \(n) out of 5")) { store.mark(item.word, n) }

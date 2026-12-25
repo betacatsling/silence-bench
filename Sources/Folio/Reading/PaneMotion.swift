@@ -6,7 +6,6 @@ import SwiftUI
 struct PaneMotion<Content: View>: NSViewRepresentable {
   let reading: Bool
   var inspecting = false
-  let sidebarHidden: Bool
   let destination: CGFloat
   var revealFrom: CGFloat? = nil
   @ViewBuilder var content: Content
@@ -34,7 +33,7 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
   func updateNSView(_ host: Host, context: Context) {
     host.root.rootView = rootView(context)
     host.update(
-      reading: reading, inspecting: inspecting, sidebarHidden: sidebarHidden,
+      reading: reading, inspecting: inspecting,
       destination: destination,
       revealFrom: revealFrom,
       reduceMotion: context.environment.accessibilityReduceMotion)
@@ -49,7 +48,7 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
   final class Host: NSView {
     let root: NSHostingView<Root>
     private let maskLayer: CALayer?
-    private var last: (reading: Bool, inspecting: Bool, hidden: Bool, x: CGFloat, clip: CGFloat)?
+    private var last: (reading: Bool, inspecting: Bool, x: CGFloat, clip: CGFloat)?
 
     init(content: Root, reveal: Bool) {
       root = NSHostingView(rootView: content)
@@ -80,17 +79,16 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
     }
 
     func update(
-      reading: Bool, inspecting: Bool, sidebarHidden: Bool, destination: CGFloat,
+      reading: Bool, inspecting: Bool, destination: CGFloat,
       revealFrom: CGFloat?,
       reduceMotion: Bool
     ) {
       let clip = revealFrom ?? 0
       let previous = last
-      last = (reading, inspecting, sidebarHidden, destination, clip)
+      last = (reading, inspecting, destination, clip)
       let switching = previous?.reading != reading || previous?.inspecting != inspecting
-      let sliding = previous?.hidden != sidebarHidden
       guard
-        switching || sliding || previous?.x != destination || previous?.clip != clip || reduceMotion
+        switching || previous?.x != destination || previous?.clip != clip || reduceMotion
       else { return }
 
       CATransaction.begin()
@@ -99,12 +97,12 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
         maskLayer.position.x = clip
         Motion.pane.slide(
           maskLayer, from: previous?.clip ?? clip, to: clip, on: window?.screen,
-          animated: (switching || sliding) && !reduceMotion)
+          animated: switching && !reduceMotion)
       }
       if let layer {
         Motion.pane.slide(
           layer, from: previous?.x ?? destination, to: destination, on: window?.screen,
-          animated: (switching || sliding) && !reduceMotion)
+          animated: switching && !reduceMotion)
       }
       CATransaction.commit()
     }
@@ -127,18 +125,17 @@ struct ColumnTools<Content: View>: View {
   @ViewBuilder let content: Content
   @Environment(\.readingColumn) private var reading
   @Environment(\.columnWidth) private var width
-  @Environment(\.sidebarInset) private var inset
 
   private var position: CGFloat {
     switch anchor {
     case .center: width / 2
     case .trailing: width
-    case .afterTabs: ReadingTabs.leadingInset(sidebarHidden: inset == 0)
+    case .afterTabs: ControlMetrics.inset
     }
   }
 
   var body: some View {
-    PaneMotion(reading: reading, sidebarHidden: inset == 0, destination: position) {
+    PaneMotion(reading: reading, destination: position) {
       HStack(spacing: ControlMetrics.spacing) { content }.glassGroup()
     }
     .fixedSize()

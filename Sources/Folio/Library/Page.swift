@@ -10,12 +10,7 @@ struct Page: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 24) {
-      VStack(alignment: .leading, spacing: 12) {
-        Label(entry[.group].isEmpty ? entry.book : entry[.group], systemImage: "book.closed")
-          .font(.callout.weight(.medium)).foregroundStyle(.secondary)
-        Headword(entry.word)
-        PronunciationRow(word: entry.word, ipa: entry[.ipa])
-      }
+      EntryHeading(entry: entry, source: entry[.group].isEmpty ? entry.book : entry[.group])
       if !entry[.meaning].isEmpty || !entry[.definition].isEmpty {
         ContextMeaning(entry: entry)
       }
@@ -81,10 +76,25 @@ struct Page: View {
   }
 }
 
+/// The same entry keeps its type and baselines when sliding between modes.
+struct EntryHeading: View {
+  let entry: Entry
+  let source: String
+  var symbol = "book.closed"
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Label(source, systemImage: symbol)
+        .font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(2).help(source)
+      Headword(entry.word)
+      PronunciationRow(word: entry.word, ipa: entry[.ipa])
+    }
+  }
+}
+
 struct ContextMeaning: View {
   @Environment(\.benchAccent) private var accent: Color
   let entry: Entry
-  var compact = false
   var body: some View {
     VStack(alignment: .leading, spacing: 9) {
       Label(
@@ -97,10 +107,10 @@ struct ContextMeaning: View {
           Text(entry[.pos]).italic().foregroundStyle(accent).font(
             .system(size: 17, design: .serif))
         }
-        Text(entry[.meaning]).font(.system(size: compact ? 17 : 19, weight: .medium))
+        Text(entry[.meaning]).font(.system(size: 19, weight: .medium))
       }
       if !entry[.definition].isEmpty {
-        Text(entry[.definition]).font(.system(size: compact ? 15 : 16)).lineSpacing(4)
+        Text(entry[.definition]).font(.system(size: 16)).lineSpacing(4)
           .foregroundStyle(
             .secondary)
       }

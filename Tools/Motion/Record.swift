@@ -84,14 +84,14 @@ struct QA {
     }
   }
 
-  func key(_ code: CGKeyCode, text: String? = nil) {
+  func key(_ code: CGKeyCode, text: String? = nil, flags: CGEventFlags = []) {
     for down in [true, false] {
       let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
       if let text {
         let bytes = Array(text.utf16)
         event.keyboardSetUnicodeString(stringLength: bytes.count, unicodeString: bytes)
       }
-      event.flags = []
+      event.flags = flags
       event.postToPid(app.processIdentifier)
     }
   }
@@ -305,7 +305,8 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     func action(_ label: String, _ button: String, reverse: String? = nil) async throws {
       try await pause(delay)
       switch label {
-      case "hide", "show", "reverse", "read", "words", "closeInspector", "openInspector",
+      case "hideSearch", "showSearch", "reverseSearch", "hide", "show", "reverse", "read", "words",
+        "closeInspector", "openInspector",
         "reverseInspector", "previewWords", "previewRead":
         delay = 420
       case "search", "escape", "library", "study", "themes": delay = 360
@@ -314,6 +315,12 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       events.append("\(Int((CACurrentMediaTime()-start)*1000)) \(label)")
       switch label {
       case "all", "stars", "otherBook", "coast", "chapter": try qa.selectRow(button)
+      case "reverseSearch":
+        // Looking up the renamed AX button can outlast the entire slide.
+        // Send both Control-Command-S events directly to the QA process.
+        qa.key(1, flags: [.maskControl, .maskCommand])
+        try await pause(145)
+        qa.key(1, flags: [.maskControl, .maskCommand])
       case "filter": qa.key(0, text: "shore")
       case "escape": qa.key(53)
       default: try qa.press(button)
@@ -349,6 +356,9 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await action("reverseInspector", "显示或隐藏释义", reverse: "显示或隐藏释义")
       try await action("words", "词汇")
       try await action("search", "搜索")
+      try await action("hideSearch", "隐藏边栏")
+      try await action("showSearch", "显示边栏")
+      try await action("reverseSearch", "")
       try await action("filter", "")
       try await action("escape", "")
       try await action("study", "开始学习")
