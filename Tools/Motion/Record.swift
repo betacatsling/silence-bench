@@ -155,6 +155,10 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     let screen = NSScreen.screens[index]
     qa.app.activate(options: [])
     try await pause(350)
+    let out = URL(fileURLWithPath: args[5], isDirectory: true)
+    // Resizing or toggling the sidebar can correct a stale launch appearance.
+    // Check the untouched window first, including the embedded vocabulary list.
+    try await checkLaunch(qa, out)
     // AppKit may finish changing display scale after the first size request.
     for _ in 0..<3 {
       try qa.resize(width, height, screen: screen)
@@ -172,15 +176,13 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     try await pause(350)
     try qa.press("显示边栏")
     try await pause(500)
-    let out = URL(fileURLWithPath: args[5], isDirectory: true)
     try await capture(qa, out, expectedSize: CGSize(width: width, height: height))
     try qa.press("设置")
     try await pause(750)
     try await capture(qa, out, expectedSize: nil)
   }
 
-  static func capture(_ qa: QA, _ dir: URL, expectedSize: CGSize?) async throws {
-    let settings = expectedSize == nil
+  static func recordingWindow(_ qa: QA, settings: Bool) async throws -> SCWindow {
     let content = try await SCShareableContent.excludingDesktopWindows(
       true, onScreenWindowsOnly: true)
     guard
@@ -189,6 +191,41 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
           && (settings ? $0.frame.width == 500 : $0.frame.width >= 900)
       })
     else { throw Failure("QA window missing from screen capture") }
+    return window
+  }
+
+  static func checkLaunch(_ qa: QA, _ dir: URL) async throws {
+    let window = try await recordingWindow(qa, settings: false)
+    let config = SCStreamConfiguration()
+    config.width = Int(window.frame.width)
+    config.height = Int(window.frame.height)
+    config.ignoreShadowsSingleWindow = true
+    config.showsCursor = false
+    let image = try await SCScreenshotManager.captureImage(
+      contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: config)
+    let expected = try String(contentsOf: dir.appendingPathComponent("appearance"), encoding: .utf8)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    // The QA library opens with a 222 pt sidebar and a 246 pt vocabulary list.
+    // Average a patch in each pane so individual glyphs cannot flip the result.
+    let bitmap = NSBitmapImageRep(cgImage: image)
+    for (pane, x) in [("list", 340), ("detail", image.width - 170)] {
+      var dark = 0
+      for y in stride(from: 120, to: 420, by: 10) {
+        guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
+          throw Failure("Missing launch image sample")
+        }
+        if color.greenComponent < 0.5 { dark += 1 }
+      }
+      guard (dark > 15) == (expected == "dark") else {
+        throw Failure("Wrong launch appearance in \(pane), expected \(expected)")
+      }
+    }
+    print("Launch", expected, "list and detail OK")
+  }
+
+  static func capture(_ qa: QA, _ dir: URL, expectedSize: CGSize?) async throws {
+    let settings = expectedSize == nil
+    let window = try await recordingWindow(qa, settings: settings)
     if let expectedSize,
       abs(window.frame.width - expectedSize.width) > 1
         || abs(window.frame.height - expectedSize.height) > 1

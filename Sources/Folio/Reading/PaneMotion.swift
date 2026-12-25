@@ -16,12 +16,23 @@ struct PaneMotion<Content: View>: NSViewRepresentable {
     return proposal.replacingUnspecifiedDimensions()
   }
 
+  // The window can apply its preferred scheme after the first layout.
+  // Observe it explicitly so a stationary pane does not keep the launch
+  // appearance until the next sidebar toggle or window resize.
+  @Environment(\.colorScheme) private var colorScheme
+
+  private func rootView(_ context: Context) -> Root {
+    var values = context.environment
+    values.colorScheme = colorScheme
+    return Root(content: content, values: values)
+  }
+
   func makeNSView(context: Context) -> Host {
-    Host(content: Root(content: content, values: context.environment), reveal: revealFrom != nil)
+    Host(content: rootView(context), reveal: revealFrom != nil)
   }
 
   func updateNSView(_ host: Host, context: Context) {
-    host.root.rootView = Root(content: content, values: context.environment)
+    host.root.rootView = rootView(context)
     host.update(
       reading: reading, inspecting: inspecting, sidebarHidden: sidebarHidden,
       destination: destination,
