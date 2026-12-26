@@ -22,13 +22,10 @@ print -r -- "$appearance" > "$out/appearance"
 home=$(mktemp -d "$PWD/.build/qa.XXXXXXXX")
 dest="$home/MotionQA.app"
 python3 Tools/Motion/fixture.py "$home"
-# Exercise every local theme without copying personal artwork into QA.
-art="$home/Library/Application Support/FolioQA/Themes"
-mkdir -p "$art"
-for name in Ember Lily Rosefall Crayon; do
-  cp Resources/AppIcon.png "$art/$name.png"
-done
+# Exercise the bundled illustrations without installing any local overrides.
 if [[ "$profile" == fit || "$profile" == fill ]]; then
+  art="$home/Library/Application Support/FolioQA/Themes"
+  mkdir -p "$art"
   cp Resources/AppIcon.png "$art/Custom.png"
   fit=NO
   if [[ "$profile" == fit ]]; then fit=YES; fi

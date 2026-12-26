@@ -70,7 +70,7 @@ flowchart TD
 
 [BenchPaper](../Sources/Folio/Design/BenchTheme.swift) 按主窗口的完整宽度绘制背景。带插画或自定义图片的分栏通过 [PanePaper](../Sources/Folio/Reading/ReadingSplit.swift) 抵消外层分栏的位移，再按各自的可见范围裁切。收放左右栏时，图片在窗口内的位置和尺寸保持不变。手动缩放窗口仍会改变构图。纯色背景省略这层位移动画。
 
-另有四套可选的本机插画。应用启动时从词库目录的 `Themes/` 读取 `Ember.png`（白绸余烬）、`Lily.png`（百合双影）、`Rosefall.png`（绯红花海）和 `Crayon.png`（蜡笔午后）。仅显示有可用图片的选项，图片不随发布包分发。插画由 [IllustratedPaper](../Sources/Folio/Design/IllustratedPaper.swift) 按原比例绘制。绯红花海铺满窗口，侧栏和各分栏共用同一构图，其余三幅位于右下方。自定义背景 `Custom.png` 优先。预览应用的标识符以 `.FolioPreview` 结尾时，词库和插画保存在以完整标识符命名的独立应用支持目录。
+构建脚本将 [Resources/Themes](../Resources/Themes) 下的四张插画打包进应用，分别为 `Ember.png`（白绸余烬）、`Lily.png`（百合双影）、`Rosefall.png`（绯红花海）和 `Crayon.png`（蜡笔午后）。启动时逐张优先读取词库目录 `Themes/` 下的同名图片，缺失或无效时使用内置插画。插画由 [IllustratedPaper](../Sources/Folio/Design/IllustratedPaper.swift) 按原比例绘制。绯红花海铺满窗口，侧栏和各分栏共用同一构图，其余三幅位于右下方。自定义背景 `Custom.png` 优先。预览应用的标识符以 `.FolioPreview` 结尾时，词库和用户图片保存在以完整标识符命名的独立应用支持目录。
 
 ### 动效回归
 
@@ -81,12 +81,12 @@ flowchart TD
 | 命令 | 用途 |
 | --- | --- |
 | `./Tools/check-motion.zsh --suite` | 日常回归只跑一套共用动作，使用第一块屏幕的 920 × 642 深色「蜡笔午后」，同时检查文字和插画。 |
-| `./Tools/check-motion.zsh --all-themes` | 构建发布版，在每块屏幕上分别以浅色、深色测试可容纳的窄窗、常规窗和宽窗。每个组合覆盖原色、4 套本机插画主题和 2 种自定义图片布局。设置窗按系统实际尺寸测试。 |
+| `./Tools/check-motion.zsh --all-themes` | 构建发布版，在每块屏幕上分别以浅色、深色测试可容纳的窄窗、常规窗和宽窗。每个组合覆盖原色、4 套内置插画主题和 2 种自定义图片布局。设置窗按系统实际尺寸测试。 |
 | `./Tools/check-motion.zsh --record 1150 740 0 dark crayon` | 指定宽、高、显示器序号、外观、主题。后两项默认采用 `light` 和 `classic`。 |
 | `./Tools/check-motion.zsh 录屏目录` | 按每段录屏旁的 `.events` 记录重放整批检测，无需打开应用。 |
 | `./Tools/check-motion.zsh 录屏路径.mp4` | 重放单个窗口。省略路径时读取旧版 `Preview/SidebarMotion.mp4`。 |
 
-主题可选 `classic`、`ember`、`lily`、`rosefall` 和 `crayon`。实录时用仓库中的 `Resources/AppIcon.png` 作为临时词库中的测试插画。自定义图片测试使用蜡笔午后配色，分别按 `fit`（完整显示）和 `fill`（铺满）渲染。测试覆盖加载和显示已保存的图片，不操作个人图库或文件选择器。每个主题在独立目录中保留实录和 `theme` 标记。旧版没有该标记的录屏按原色解析。
+主题可选 `classic`、`ember`、`lily`、`rosefall` 和 `crayon`。实录时直接加载应用内置插画。自定义图片测试将 `Resources/AppIcon.png` 复制到临时词库，使用蜡笔午后配色，分别按 `fit`（完整显示）和 `fill`（铺满）渲染。测试覆盖加载和显示已保存的图片，不操作个人图库或文件选择器。每个主题在独立目录中保留实录和 `theme` 标记。旧版没有该标记的录屏按原色解析。
 
 [录制流程](../Tools/Motion/Record.swift) 让独立测试窗口按指定屏幕与尺寸直接打开。点击侧栏前先核对首个窗口的屏幕、尺寸、词汇栏和详情栏外观，尺寸不符时报告失败。这项冷启动检查只在实机模式执行。随后录制 32 个主窗口动作和 9 个设置动作，包括切换全部单词、收藏、词书、分组和章节，从阅读切回词汇后再次收放侧栏，以及在搜索框打开时收起、展开和快速反向切换侧栏。设置页核对所选主题与自定义图片布局，再切换到另一套主题并还原。[画面采样](../Tools/Motion/Sample.swift) 以每点一个像素分析实际窗口，按首帧估算侧栏和词汇栏宽度。每帧通过亮度采样识别外观，分别追踪浅色与深色的文字、分隔线和玻璃高光。录屏与同目录的 `appearance` 标记不符或中途整窗变色时，检测器报告异常。没有标记的旧录屏仍可自动判别。[判定逻辑](../Tools/Motion/Check.swift) 对滑动检查最大单帧位移、方向、落点、词头和标题的水平轨迹、阅读与词汇切换时同一词头的像素宽度、正文行高变化以及固定控件漂移，对搜索、学习和系统设置检查页面是否如期切换、空白帧和旧内容闪回。快速反向允许一次转向。无操作日志时只支持原先约定的八段侧栏录屏。
 

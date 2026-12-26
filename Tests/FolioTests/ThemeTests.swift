@@ -13,8 +13,45 @@ final class ThemeTests: XCTestCase {
     super.tearDown()
   }
 
-  @MainActor private func settings() -> AppSettings {
-    AppSettings(defaults: UserDefaults(suiteName: suite)!, customDictionaries: [], folder: folder)
+  @MainActor private func settings(resources: URL? = nil) -> AppSettings {
+    AppSettings(
+      defaults: UserDefaults(suiteName: suite)!, customDictionaries: [], folder: folder,
+      resources: resources)
+  }
+
+  @MainActor func testFreshInstallOffersAllBundledThemesWithoutWritingUserFiles() throws {
+    let resources = URL(fileURLWithPath: "Resources", isDirectory: true)
+    let first = settings(resources: resources)
+    XCTAssertEqual(first.theme, .classic)
+    XCTAssertEqual(first.installedThemes, [.ember, .lily, .rosefall, .crayon])
+    XCTAssertNil(first.backgroundImage)
+    for theme in first.installedThemes {
+      let image = try XCTUnwrap(first.themeIllustrations[theme])
+      XCTAssertNotNil(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+      first.theme = theme
+      XCTAssertEqual(settings(resources: resources).theme, theme)
+    }
+    XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+  }
+
+  @MainActor func testLocalArtworkOverridesOnlyValidFilesAndCustomImageStillWins() throws {
+    let resources = URL(fileURLWithPath: "Resources", isDirectory: true)
+    let original = settings(resources: resources)
+    original.theme = .lily
+    try installImages(["Ember", "Custom"])
+    try Data("bad".utf8).write(to: folder.appending(path: "Themes/Lily.png"))
+    let restored = settings(resources: resources)
+    XCTAssertEqual(restored.theme, .lily)
+    XCTAssertEqual(restored.installedThemes, [.ember, .lily, .rosefall, .crayon])
+    XCTAssertEqual(restored.themeIllustrations[.ember]?.size, NSSize(width: 6, height: 8))
+    XCTAssertEqual(restored.themeIllustrations[.lily]?.size, original.themeIllustrations[.lily]?.size)
+    var values = EnvironmentValues()
+    values.benchTheme = restored.theme
+    values.themeIllustrations = restored.themeIllustrations
+    values.customBackdrop = try XCTUnwrap(restored.backgroundImage)
+    XCTAssertTrue(values.paperImage === restored.backgroundImage)
+    values.customBackdrop = nil
+    XCTAssertTrue(values.paperImage === restored.themeIllustrations[.lily])
   }
 
   @MainActor private func installImages(_ names: [String]) throws {
@@ -72,11 +109,11 @@ final class ThemeTests: XCTestCase {
     }
     var values = EnvironmentValues()
     values.benchTheme = .crayon
-    values.localIllustrations = first.localIllustrations
+    values.themeIllustrations = first.themeIllustrations
     values.customBackdrop = try XCTUnwrap(first.backgroundImage)
     XCTAssertTrue(values.paperImage === first.backgroundImage)
     values.customBackdrop = nil
-    XCTAssertTrue(values.paperImage === first.localIllustrations[.crayon])
+    XCTAssertTrue(values.paperImage === first.themeIllustrations[.crayon])
     try first.removeBackground()
     XCTAssertEqual(settings().installedThemes, first.installedThemes)
     try FileManager.default.removeItem(at: directory.appending(path: "Crayon.png"))
@@ -92,7 +129,7 @@ final class ThemeTests: XCTestCase {
     values.benchTheme = .rosefall
     XCTAssertFalse(values.fullWindowIllustration)
     let image = NSImage(size: NSSize(width: 3000, height: 1651))
-    values.localIllustrations = [.rosefall: image, .lily: image]
+    values.themeIllustrations = [.rosefall: image, .lily: image]
     XCTAssertTrue(values.fullWindowIllustration)
     values.customBackdrop = image
     XCTAssertFalse(values.fullWindowIllustration)

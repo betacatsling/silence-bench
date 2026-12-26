@@ -66,7 +66,7 @@ private struct FolioWindows: Scene {
       .environmentObject(store.voicePlayer)
       .environment(\.locale, settings.uiLocale)
       .environment(\.benchTheme, settings.theme)
-      .environment(\.localIllustrations, settings.localIllustrations)
+      .environment(\.themeIllustrations, settings.themeIllustrations)
       .environment(\.backgroundStrength, settings.backgroundStrength)
       .environment(\.customBackdrop, settings.useCustomBackground ? settings.backgroundImage : nil)
       .environment(\.fitBackground, settings.fitBackground)

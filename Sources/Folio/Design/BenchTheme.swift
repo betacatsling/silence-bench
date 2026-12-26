@@ -3,14 +3,20 @@ import SwiftUI
 enum BenchTheme: String, CaseIterable, Sendable {
   case classic, ember, lily, rosefall, crayon
 
-  // These original illustrations stay in local application support, outside the release bundle.
-  static let localThemes = allCases.filter { $0 != .classic }
+  static let illustratedThemes = allCases.filter { $0 != .classic }
 
-  static func loadIllustrations(in folder: URL) -> [Self: NSImage] {
+  static func loadIllustrations(in folder: URL, resources: URL?) -> [Self: NSImage] {
     var images = [Self: NSImage]()
-    for theme in localThemes {
-      let url = folder.appending(path: "Themes/\(theme.rawValue.capitalized).png")
-      if let image = NSImage(contentsOf: url), image.isValid { images[theme] = image }
+    // Keep existing user artwork, falling back to the bundle for each missing or invalid file.
+    let roots = [folder, resources].compactMap { $0 }
+    for theme in illustratedThemes {
+      let path = "Themes/\(theme.rawValue.capitalized).png"
+      for root in roots {
+        if let image = NSImage(contentsOf: root.appending(path: path)), image.isValid {
+          images[theme] = image
+          break
+        }
+      }
     }
     return images
   }
@@ -65,8 +71,8 @@ extension EnvironmentValues {
   @Entry var backgroundStrength = BenchTheme.defaultStrength
   @Entry var fitBackground = false
   @Entry var customBackdrop: NSImage?
-  @Entry var localIllustrations: [BenchTheme: NSImage] = [:]
-  var paperImage: NSImage? { customBackdrop ?? localIllustrations[benchTheme] }
+  @Entry var themeIllustrations: [BenchTheme: NSImage] = [:]
+  var paperImage: NSImage? { customBackdrop ?? themeIllustrations[benchTheme] }
   var fullWindowIllustration: Bool {
     benchTheme == .rosefall && customBackdrop == nil && backgroundStrength > 0
       && colorSchemeContrast != .increased && paperImage != nil
