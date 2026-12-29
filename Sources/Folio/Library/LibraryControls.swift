@@ -82,28 +82,14 @@ struct DetailControls: View {
       IconAction(symbol: "square.and.pencil", title: ShortcutAction.newWord.title) { store.new() }
         .controlSurface()
       Spacer(minLength: 0)
-      if store.selectedWord != nil || store.current != nil {
-        ColumnTools(anchor: .center) {
-          ToolGroup {
-            IconAction(symbol: "speaker.wave.2", title: ShortcutAction.readWord.title) {
-              store.performWordAction(.readWord)
-            }
-            if store.current?[.example].isEmpty == false {
-              IconAction(symbol: "text.bubble", title: ShortcutAction.readExample.title) {
-                store.performWordAction(.readExample)
-              }
-            }
-            IconAction(symbol: "doc.on.doc", title: ShortcutAction.copyWord.title) {
-              store.performWordAction(.copyWord)
-            }
-          }
-        }
-      }
-      Spacer(minLength: 0)
       ColumnTools(anchor: .trailing) {
         ToolGroup {
           if let entry = store.current { BookmarkControl(entry: entry) }
           ToolMenu(symbol: "ellipsis", title: L("更多操作", "More actions")) {
+            if store.canPerformWordAction(.copyWord) {
+              Button(ShortcutAction.copyWord.title) { store.performWordAction(.copyWord) }
+              Divider()
+            }
             if let book = store.scope.book {
               Button(L("重命名词书…", "Rename Book…")) { store.panel = .rename(book) }.disabled(
                 store.importingBook)
