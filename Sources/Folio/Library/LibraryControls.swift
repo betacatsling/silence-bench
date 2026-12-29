@@ -102,7 +102,6 @@ struct DetailControls: View {
       Spacer(minLength: 0)
       ColumnTools(anchor: .trailing) {
         ToolGroup {
-          if let entry = store.current { BookmarkControl(entry: entry) }
           ToolMenu(symbol: "ellipsis", title: L("更多操作", "More actions")) {
             if let book = store.scope.book {
               Button(L("重命名词书…", "Rename Book…")) { store.panel = .rename(book) }.disabled(

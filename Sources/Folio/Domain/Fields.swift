@@ -22,7 +22,7 @@ enum EntryField: String, CaseIterable, Identifiable {
     case .definition: ("英文释义", "English definition")
     case .source: ("出处", "Source")
     case .tags: ("标签", "Tags")
-    case .star: ("星标", "Bookmark")
+    case .star: ("加入单词本", "Add to Notebook")
     }
   }
 
@@ -40,7 +40,7 @@ enum EntryField: String, CaseIterable, Identifiable {
     case .definition: ["en", "英英释义"]
     case .source: ["来源"]
     case .tags: ["tag"]
-    case .star: ["starred"]
+    case .star: ["starred", "星标", "bookmark"]
     }
   }
 

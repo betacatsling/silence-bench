@@ -372,7 +372,7 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await action("undo", "撤销上一次作答")
       try await action("library", "资料库")
       try await action("all", "全部单词")
-      try await action("stars", "收藏单词")
+      try await action("stars", "单词本")
       try await action("otherBook", "远洋摘录")
       try await action("coast", "海岸手记")
       try await action("fold", "海岸手记 · 收起分组")

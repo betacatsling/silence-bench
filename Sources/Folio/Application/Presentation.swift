@@ -5,8 +5,7 @@ extension Scope {
     switch self {
     case .all: L("全部单词", "All Words")
     case .due: L("到期复习", "Due for Review")
-    case .stars: L("收藏单词", "Bookmarks")
-    case .notebook: L("单词本", "Notebook")
+    case .stars, .notebook: L("单词本", "Notebook")
     case .book(let b): b
     case .group(_, let g): g
     }

@@ -4,7 +4,7 @@ struct GlassPreferences: View {
   @Binding var level: Double
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @LocalState private var reading = true
-  @LocalState private var bookmarked = false
+  @LocalState private var saved = false
 
   private var title: String {
     if #available(macOS 26.0, *) { return L("液态玻璃", "Liquid Glass") }
@@ -17,10 +17,10 @@ struct GlassPreferences: View {
         HStack(spacing: 8) {
           ReadingTabs(reading: reading) { reading.toggle() }
           IconAction(
-            symbol: bookmarked ? "bookmark.fill" : "bookmark",
-            title: L("预览收藏", "Preview bookmark")
-          ) { bookmarked.toggle() }
-          .foregroundStyle(bookmarked ? Color.indigo : .primary)
+            symbol: saved ? "star.fill" : "star",
+            title: L("预览加入单词本", "Preview Add to Notebook")
+          ) { saved.toggle() }
+          .foregroundStyle(saved ? Color.orange : .primary)
           .controlSurface()
         }
         .glassGroup()

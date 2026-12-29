@@ -82,7 +82,6 @@ struct Guide: View {
   @LocalState private var position = 0.36
   @LocalState private var reading = true
   @LocalState private var saved = false
-  @LocalState private var starred = false
   @LocalState private var score = 3
   @LocalState private var explanation = "拖动「阅读／词汇」，或将鼠标划过右侧的三个图标。这里的操作不会写入词库。"
 
@@ -139,12 +138,8 @@ struct Guide: View {
         }
         ToolGroup {
           IconAction(symbol: "doc.on.doc", title: "复制") {
-            explanation = "复制、收藏和更多共用一块液态玻璃。这里只演示按钮，不会修改剪贴板。"
+            explanation = "复制和更多共用一块液态玻璃。这里只演示按钮，不会修改剪贴板。"
           }
-          IconAction(symbol: starred ? "bookmark.fill" : "bookmark", title: "收藏") {
-            starred.toggle()
-            explanation = "收藏图标可以变色，背后的整块玻璃保持不变。"
-          }.foregroundStyle(starred ? Color.indigo : .secondary)
           IconAction(symbol: "ellipsis", title: "更多") {
             explanation = "更多图标位于玻璃组里。点开后的菜单由 macOS 绘制。"
           }

@@ -1,7 +1,8 @@
 import Foundation
 
 enum Scope: Hashable, Codable {
-  case all, due, stars, notebook
+  case all, due, notebook
+  case stars  // Decode old study locations only. Redirect to the notebook on restore.
   case book(String)
   case group(String, String)
   var book: String? {
@@ -70,7 +71,6 @@ struct LibraryIndex {
     text.reserveCapacity(entries.count)
     totals[.all] = entries.count
     spellings.reserveCapacity(entries.count)
-    totals[.stars] = 0
     for entry in entries { record(entry) }
     for book in books { schedules[book]?.dueDates.sort() }
     advance(to: now)
@@ -93,7 +93,6 @@ struct LibraryIndex {
       membership[group, default: []].append(position)
       totals[group, default: 0] += 1
     }
-    if entry.starred { totals[.stars, default: 0] += 1 }
     if let card = entry.card {
       schedules[entry.book, default: BookSchedule()].dueDates.append(card.due)
       if card.state == .review { schedules[entry.book]?.counts.mastered += 1 }
@@ -143,7 +142,6 @@ struct LibraryIndex {
   }
 
   mutating func update(at i: Int, from before: Entry, to after: Entry, now: Date) {
-    if before.starred != after.starred { totals[.stars, default: 0] += after.starred ? 1 : -1 }
     if before.data != after.data {
       text[i] = Self.fold(after.searchable)
       if before.word != after.word {
@@ -166,12 +164,11 @@ struct LibraryIndex {
   func matching(_ entries: [Entry], scope: Scope?, query: String, now: Date) -> [Entry] {
     let key = Self.fold(query.clean)
     func matches(_ i: Int) -> Bool {
-      if scope == .stars && !entries[i].starred { return false }
       if scope == .due && !entries[i].due(now) { return false }
       return self.matches(i, foldedQuery: key)
     }
     switch scope {
-    case .notebook: return []
+    case .notebook, .stars: return []
     case .book, .group:
       guard let scope, let indices = membership[scope] else { return [] }
       if indices.count == entries.count && key.isEmpty { return entries }

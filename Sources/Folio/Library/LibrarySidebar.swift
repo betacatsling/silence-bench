@@ -71,7 +71,6 @@ struct LibrarySidebar: View {
       Section(L("浏览", "Browse")) {
         row(.all, "square.stack.3d.up.fill", .blue)
         row(.due, "clock.arrow.circlepath", .green)
-        row(.stars, "bookmark.fill", .indigo)
         row(.notebook, "star.fill", .orange)
       }
       Section(L("我的词书", "My Books")) {

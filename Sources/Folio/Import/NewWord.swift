@@ -58,9 +58,6 @@ struct NewWord: View {
             .fixedSize()
           }
           TextField(L("分组", "Chapter"), text: input(EntryField.group.rawValue))
-          Toggle(
-            L("收藏", "Bookmark"),
-            isOn: Binding(get: { entry.starred }, set: { entry[.star] = $0 ? "1" : "0" }))
         }
         Section(L("释义", "Definition")) {
           ForEach([EntryField.ipa, .pos, .meaning, .definition]) { field in

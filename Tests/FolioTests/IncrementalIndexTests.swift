@@ -46,7 +46,7 @@ final class IncrementalIndexTests: XCTestCase {
           index.uniqueEntry(entry.word, book: name, in: rows),
           expected.count == 1 ? expected.first : nil)
       }
-      for scope in [Scope.all, .book(book), .group(book, entry[.group]), .stars, .due] {
+      for scope in [Scope.all, .book(book), .group(book, entry[.group]), .due] {
         let query = ["CAFE\u{301}", "岸边 🌊", "bay", ""][i % 4]
         XCTAssertEqual(
           index.matching(rows, scope: scope, query: query, now: now),

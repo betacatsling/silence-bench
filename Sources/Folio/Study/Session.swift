@@ -86,8 +86,8 @@ struct Session: View {
         ToolMenu(symbol: "book.closed", title: L("切换词书", "Switch Book")) {
           BookOptions()
         }.help(store.studyTitle)
-        BookmarkControl(entry: entry)
       }
+      NotebookAction(word: entry.word, source: store.notebookSource(entry))
     }
   }
 

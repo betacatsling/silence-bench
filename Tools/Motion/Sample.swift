@@ -33,7 +33,7 @@ struct Sample {
   let height: Int
   let side, tab, divider, star: Int
   let searchVisible: Bool
-  let searchX, bookmarkX: Int
+  let searchX, markerX: Int
   let chaptersVisible: Bool
   let lowerDivider: Int
   let studyButton, libraryButton, settingsTab: Int
@@ -149,7 +149,7 @@ struct Sample {
       libraryButton = -1
       searchVisible = false
       searchX = -1
-      bookmarkX = -1
+      markerX = -1
       chaptersVisible = false
       lowerDivider = -1
       return
@@ -277,7 +277,7 @@ struct Sample {
     }
     searchVisible = pixels >= 12
     // In the expanded field, the first glyph past the fixed sidebar
-    // toggle is the magnifier. Coast's first word has an indigo bookmark.
+    // toggle is the magnifier. Coast's first word has an orange star. Older recordings used indigo.
     // Look for the empty center and both rims of the lens. The field
     // border and blinking insertion point also have strong vertical edges.
     searchX =
@@ -293,11 +293,11 @@ struct Sample {
         }
         return (3...7).contains { rim(x - $0) } && (3...7).contains { rim(x + $0) }
       } ?? -1
-    bookmarkX =
+    markerX =
       ((searchDivider - 100)..<searchDivider).last { x in
         (104...116).filter { y in
           let i = y * pitch + x * 4
-          return Int(p[i]) - Int(p[i + 2]) > 55
+          return abs(Int(p[i]) - Int(p[i + 2])) > 55
         }.count >= 3
       } ?? -1
 

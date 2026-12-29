@@ -74,10 +74,9 @@ final class LibraryRepository {
   }
 
   func replace(with next: Library) throws {
-    try connection.get().replace(with: next)
+    library = try connection.get().replace(with: next)
     now = Date()
-    library = next
-    index = LibraryIndex(entries: next.entries, now: now)
+    index = LibraryIndex(entries: library.entries, now: now)
     reading = ReadingIndex(library.reading, vocabularyBooks: index.books)
   }
 

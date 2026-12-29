@@ -38,19 +38,3 @@ struct LibraryDetail: View {
     }
   }
 }
-
-struct BookmarkControl: View {
-  @EnvironmentObject private var store: Store
-  let entry: Entry
-
-  var body: some View {
-    IconAction(
-      symbol: entry.starred ? "bookmark.fill" : "bookmark",
-      title: entry.starred ? L("取消收藏", "Remove Bookmark") : L("收藏单词", "Add Bookmark")
-    ) {
-      store.star(entry)
-    }
-    .foregroundStyle(entry.starred ? Color.indigo : Color.secondary)
-    .accessibilityIdentifier("folio.bookmark")
-  }
-}
