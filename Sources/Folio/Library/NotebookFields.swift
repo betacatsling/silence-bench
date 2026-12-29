@@ -37,7 +37,28 @@ struct NotebookFields: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 17) {
-      if showExample && !source.example.isEmpty {
+      if link, source.articleID == nil, let id = source.entryID, let entry = store.entry(id) {
+        HStack {
+          Label(
+            [entry.book, entry[.group]].filter { !$0.isEmpty }.joined(separator: " · "),
+            systemImage: "book.closed"
+          ).lineLimit(1)
+          Spacer()
+          Button {
+            store.editWord(entry)
+          } label: {
+            Label(L("编辑词条", "Edit entry"), systemImage: "pencil").foregroundStyle(accent)
+          }.buttonStyle(.plain).fixedSize()
+        }.font(.callout.weight(.medium)).foregroundStyle(.secondary)
+        let phonetics = [entry[.ipa], entry[.pos]].filter { !$0.isEmpty }.joined(separator: "  ")
+        if !phonetics.isEmpty {
+          Text(phonetics).font(.system(size: 17)).foregroundStyle(.secondary)
+        }
+        if !entry[.definition].isEmpty {
+          Text(entry[.definition]).font(.system(size: 16)).lineSpacing(4)
+        }
+      }
+      if showExample && (!source.example.isEmpty || !source.translation.isEmpty) {
         Passage(
           source: source.source, example: source.example,
           translation: source.translation, compact: true
@@ -54,9 +75,12 @@ struct NotebookFields: View {
       field(
         L("本句释义", "In this context"), L("添加本句释义…", "Add a meaning…"), "text.quote", \.meaning,
         "notebook.meaning")
-      field(
-        L("单词本笔记", "Notebook notes"), L("添加笔记…", "Add a note…"), "note.text", \.note,
-        "notebook.note")
+      InlineNote(
+        title: L("单词本笔记", "Notebook notes"), identifier: "notebook.note",
+        text: input(\.note))
+      if link, source.articleID == nil, let id = source.entryID, let entry = store.entry(id) {
+        ExtraEntryFields(entry: entry)
+      }
     }
   }
 }

@@ -118,8 +118,6 @@ struct LibraryBrowser {
       articlePoint = nil
       selection = last
       refresh(in: repository)
-    } else if let first = visible.first(where: { $0.starred }) {
-      selection = first.id
     }
   }
 }

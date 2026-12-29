@@ -84,7 +84,9 @@ struct DetailControls: View {
       Spacer(minLength: 0)
       ColumnTools(anchor: .trailing) {
         ToolGroup {
-          if let entry = store.current { BookmarkControl(entry: entry) }
+          if let entry = store.current {
+            IconAction(symbol: "pencil", title: L("编辑词条", "Edit entry")) { store.editWord(entry) }
+          }
           ToolMenu(symbol: "ellipsis", title: L("更多操作", "More actions")) {
             if store.canPerformWordAction(.copyWord) {
               Button(ShortcutAction.copyWord.title) { store.performWordAction(.copyWord) }

@@ -34,8 +34,7 @@ struct WordInspector: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(term, forType: .string)
           }
-          if let entry {
-            BookmarkControl(entry: entry)
+          if entry != nil {
             ToolMenu(symbol: "ellipsis", title: L("更多操作", "More actions")) {
               Button(L("编辑词头与释义…", "Edit word and meaning…")) { editing = true }
               Divider()

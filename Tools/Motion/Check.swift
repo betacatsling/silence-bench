@@ -271,10 +271,10 @@ struct Check {
         if frame.lowerDivider != a.lowerDivider || abs(frame.searchX - a.searchX) > 1 {
           moving = true
         }
-        return moving || frame.divider != w || frame.bookmarkX != -1
+        return moving || frame.divider != w || frame.markerX != -1
       }
-      let drift = visible.map { abs($0.lowerDivider - $0.bookmarkX - 19) }.max() ?? w
-      report.append("bookmarkΔ=\(drift)")
+      let drift = visible.map { abs($0.lowerDivider - $0.markerX - 19) }.max() ?? w
+      report.append("markerΔ=\(drift)")
       if drift > 6 { issues.append("row detached from divider") }
       if frames.contains(where: { !$0.searchVisible }) { issues.append("clear button clipped") }
     case "search", "filter", "escape":

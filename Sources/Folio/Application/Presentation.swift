@@ -5,8 +5,7 @@ extension Scope {
     switch self {
     case .all: L("全部单词", "All Words")
     case .due: L("到期复习", "Due for Review")
-    case .stars: L("收藏单词", "Bookmarks")
-    case .notebook: L("单词本", "Notebook")
+    case .stars, .notebook: L("单词本", "Notebook")
     case .book(let b): b
     case .group(_, let g): g
     }
@@ -23,13 +22,11 @@ extension BookCounts {
 
 enum Panel: Identifiable {
   case rename(String)
-  case create(Entry)
   case load(SheetData)
   case catalog
   var id: String {
     switch self {
     case .rename: "rename"
-    case .create: "create"
     case .load: "load"
     case .catalog: "catalog"
     }
@@ -42,7 +39,7 @@ extension EntryField {
 
 extension Store {
   var selectedWord: String? {
-    if reading != nil { return nil }
+    if reading != nil || activeWordDraft != nil { return nil }
     if scope == .notebook {
       return notebookSelection.flatMap { library.notebook?[$0]?.word }
     }

@@ -59,6 +59,25 @@ final class LibraryDatabase {
   deinit { sqlite3_close(db) }
 
   func load() throws -> Library {
+    // Read and consume flags in one snapshot. A failed write leaves both
+    // the original bookmarks and all personal notes intact for a retry.
+    try transaction(immediate: false) {
+      var library = try readLibrary()
+      let migrated = try library.migrateBookmarks()
+      var saved = Set<String>()
+      for i in migrated {
+        let entry = library.entries[i]
+        try update(entry)
+        let key = entry.word.normal
+        if saved.insert(key).inserted, let item = library.notebook?[key] {
+          try setRating(item.word, stars: item.stars, excerpts: item.excerpts)
+        }
+      }
+      return library
+    }
+  }
+
+  private func readLibrary() throws -> Library {
     var library = Library()
     try read("SELECT id, content FROM entries ORDER BY rowid", as: Entry.self) { key, entry in
       guard key == entry.id.uuidString else { throw Problem("Invalid entry identifier") }
@@ -83,11 +102,28 @@ final class LibraryDatabase {
   }
 
   /// Bulk changes (import, restore, remove) replace the whole library atomically.
-  func replace(with library: Library) throws {
+  @discardableResult
+  func replace(with incoming: Library) throws -> Library {
+    var library = incoming
     try library.validateReading()
+    _ = try library.migrateBookmarks()
     try transaction {
       try execute("DELETE FROM entries; DELETE FROM ratings; DELETE FROM articles")
       try insert(library)
+    }
+    return library
+  }
+
+  func writeEntry(_ entry: Entry, inserting: Bool, notebookChanges: [NotebookWord]) throws {
+    func writeCard() throws {
+      if inserting { try insert(entry) } else { try update(entry) }
+    }
+    if notebookChanges.isEmpty { return try writeCard() }
+    try transaction {
+      try writeCard()
+      for item in notebookChanges {
+        try setRating(item.word, stars: item.stars, excerpts: item.excerpts)
+      }
     }
   }
 
@@ -186,11 +222,12 @@ final class LibraryDatabase {
     defer { sqlite3_finalize(stmt) }
     return try use(stmt)
   }
-  private func transaction(_ body: () throws -> Void) throws {
-    try execute("BEGIN IMMEDIATE")
+  private func transaction<T>(immediate: Bool = true, _ body: () throws -> T) throws -> T {
+    try execute(immediate ? "BEGIN IMMEDIATE" : "BEGIN")
     do {
-      try body()
+      let result = try body()
       try execute("COMMIT")
+      return result
     } catch {
       try? execute("ROLLBACK")
       throw error

@@ -4,9 +4,13 @@ struct LibraryDetail: View {
   @EnvironmentObject private var store: Store
 
   var body: some View {
-    VStack(spacing: 0) {
-      DetailControls()
-      detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+    if let draft = store.activeWordDraft {
+      WordEditor(draft: draft).id(draft.entry.id)
+    } else {
+      VStack(spacing: 0) {
+        DetailControls()
+        detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
     }
   }
 
@@ -36,21 +40,5 @@ struct LibraryDetail: View {
       Button(L("导入词书…", "Import Book…")) { store.choose() }.buttonStyle(.sheetPrimary)
       Button(L("内置词书", "Built-in Books")) { store.panel = .catalog }.buttonStyle(.sheetSecondary)
     }
-  }
-}
-
-struct BookmarkControl: View {
-  @EnvironmentObject private var store: Store
-  let entry: Entry
-
-  var body: some View {
-    IconAction(
-      symbol: entry.starred ? "bookmark.fill" : "bookmark",
-      title: entry.starred ? L("取消收藏", "Remove Bookmark") : L("收藏单词", "Add Bookmark")
-    ) {
-      store.star(entry)
-    }
-    .foregroundStyle(entry.starred ? Color.indigo : Color.secondary)
-    .accessibilityIdentifier("folio.bookmark")
   }
 }

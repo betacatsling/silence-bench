@@ -42,7 +42,7 @@ final class ProgressTests: XCTestCase {
     store.start()
     XCTAssertNil(store.openBookCounts("Coast"))
     store.browse()
-    for scope in [Scope.group("Coast", "A"), .all, .due, .stars, .notebook] {
+    for scope in [Scope.group("Coast", "A"), .all, .due, .notebook] {
       store.selectLibraryScope(scope)
       XCTAssertNil(store.openBookCounts("Coast"))
     }

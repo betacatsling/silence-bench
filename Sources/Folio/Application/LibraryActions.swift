@@ -15,7 +15,7 @@ extension Store {
     }
   }
 
-  // Re-read by ID so an old draft cannot overwrite a schedule or bookmark.
+  // Re-read by ID so an old draft cannot overwrite a schedule.
   func setNote(_ value: String, for id: UUID) throws {
     guard var entry = entry(id) else {
       throw Problem(L("找不到原词条，无法保存笔记。", "The original entry could not be found."))
@@ -24,12 +24,6 @@ extension Store {
     guard entry[.note] != note else { return }
     entry[.note] = note
     try put(entry)
-  }
-
-  func star(_ displayed: Entry) {
-    guard var latest = entry(displayed.id) else { return }
-    latest[.star] = latest.starred ? "0" : "1"
-    do { try put(latest) } catch { self.error = error.localizedDescription }
   }
 
   func renameBook(_ book: String, to input: String) throws {

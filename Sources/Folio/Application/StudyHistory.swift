@@ -38,6 +38,11 @@ final class StudyHistory {
     } else {
       fallback = .all
     }
+    if let saved = location, saved.scope == .stars {
+      save(StudyLocation(
+        scope: .notebook, query: saved.query, filter: 0, id: saved.id,
+        notebookWord: repository.entry(saved.id)?.word.normal, active: false))
+    }
     // A stale article filter must never silently broaden into a whole-book review.
     if let saved = location, let book = saved.scope.book {
       let validArticle = saved.articleID.map { repository.article($0)?.book == book } ?? true

@@ -22,18 +22,7 @@ struct Page: View {
         NotebookFields(word: entry.word, source: saved, showExample: false)
       }
       NoteSection(entry: entry).id(entry.id)
-      ForEach(
-        ([EntryField.tags.rawValue] + entry.extra).filter {
-          !entry[$0].isEmpty && $0 != Entry.sourcePathKey
-        },
-        id: \.self
-      ) { k in
-        VStack(alignment: .leading, spacing: 8) {
-          Label(k == EntryField.tags.rawValue ? EntryField.tags.title : k, systemImage: "tag")
-            .font(.callout.weight(.semibold)).foregroundStyle(.secondary)
-          Text(entry[k]).font(.system(size: 15)).lineSpacing(5)
-        }
-      }
+      ExtraEntryFields(entry: entry, editable: !studying)
     }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
   }
 }
@@ -76,6 +65,27 @@ struct ContextMeaning: View {
           .foregroundStyle(
             .secondary)
       }
+    }
+  }
+}
+
+struct ExtraEntryFields: View {
+  @EnvironmentObject private var store: Store
+  let entry: Entry
+  var editable = true
+
+  var body: some View {
+    let tags = EntryField.tags.rawValue
+    ForEach(([tags] + entry.customKeys).filter { !entry[$0].isEmpty }, id: \.self) { key in
+      VStack(alignment: .leading, spacing: 8) {
+        Label(key == tags ? EntryField.tags.title : key, systemImage: "tag")
+          .font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+        Text(entry[key]).font(.system(size: 15)).lineSpacing(5)
+      }
+      .simultaneousGesture(
+        TapGesture(count: 2).onEnded {
+          if editable { store.editWord(entry, focusing: key) }
+        })
     }
   }
 }

@@ -76,16 +76,16 @@ final class LibraryTests: XCTestCase {
       stream.advance(after: updated, missed: false, now: now)
     }
   }
-  func testIndexTracksScheduleAndBookmarkChanges() {
+  func testIndexTracksScheduleAndSearchChanges() {
     var entries = [entry("River", due: -1), entry("delta", due: 2), entry("sea", due: 2)]
     var index = LibraryIndex(entries: entries, now: now)
     let old = entries[0]
-    entries[0]["star"] = "1"
+    entries[0][.word] = "Riverside"
     entries[0].card = Card(due: now.addingTimeInterval(5))
     index.update(at: 0, from: old, to: entries[0], now: now)
     XCTAssertEqual(index.totals[.due], 0)
     XCTAssertEqual(index.nextDue, now.addingTimeInterval(2))
-    XCTAssertEqual(index.matching(entries, scope: .stars, query: "RIVER", now: now), [entries[0]])
+    XCTAssertEqual(index.matching(entries, scope: .all, query: "RIVERSIDE", now: now), [entries[0]])
     XCTAssertEqual(
       index.matching(entries, scope: .group("Test", "Lesson"), query: "词义", now: now), entries)
     XCTAssertTrue(index.matching(entries, scope: .notebook, query: "", now: now).isEmpty)

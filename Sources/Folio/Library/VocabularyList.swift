@@ -17,17 +17,10 @@ struct VocabularyList: View {
   var body: some View {
     ScrollViewReader { proxy in
       List(store.visible, selection: selection) { entry in
-        let stars = store.library.personalStars(entry.word)
         WordListRow(word: entry.word, selected: store.selection == entry.id) {
-          if entry.due(store.now) { Circle().fill(.green).frame(width: 7, height: 7) }
-          if stars > 0 {
-            HStack(spacing: 2) {
-              Image(systemName: "star.fill")
-              Text(String(stars))
-            }.foregroundStyle(.orange).font(.caption)
-          }
-          if entry.starred {
-            Image(systemName: "bookmark.fill").foregroundStyle(.indigo).font(.caption)
+          if store.library.personalStars(entry.word) > 0 {
+            Image(systemName: "star.fill").foregroundStyle(.orange).font(.caption)
+              .accessibilityLabel(L("已加入单词本", "In Notebook"))
           }
         } subtitle: {
           Text(entry[.meaning].isEmpty ? entry[.definition] : entry[.meaning])
@@ -35,8 +28,16 @@ struct VocabularyList: View {
         .tag(entry.id)
         .prefetchDictionary(entry.word)
         .contextMenu {
-          Button(entry.starred ? L("取消收藏", "Remove Bookmark") : L("添加收藏", "Add Bookmark")) {
-            store.star(entry)
+          let source = store.notebookSource(entry)
+          let item = store.library.notebook?[entry.word.normal]
+          if let item, item.saved(source) != nil {
+            Button(L("移出单词本…", "Remove from Notebook…")) {
+              store.pendingRemoval = .notebook(item)
+            }
+          } else {
+            Button(item == nil ? L("加入单词本", "Add to Notebook") : L("收录本句", "Save passage")) {
+              store.addToNotebook(entry.word, excerpt: source)
+            }
           }
           Button(L("朗读", "Listen")) { store.speak(entry.word) }
           Button(L("删除…", "Delete…"), role: .destructive) { store.pendingRemoval = .entry(entry) }

@@ -2,11 +2,13 @@ import SwiftUI
 
 enum ShortcutAction: String, CaseIterable {
   case reveal, missed, known
-  case readWord, readExample, bookmark, copyWord
+  case readWord, readExample
+  case addToNotebook = "bookmark"  // Preserve customized shortcuts.
+  case copyWord
   case start, library, search, newWord, importBook, catalog, exportList
 
   static let review: [Self] = [.reveal, .missed, .known]
-  static let word: [Self] = [.readWord, .readExample, .bookmark, .copyWord]
+  static let word: [Self] = [.readWord, .readExample, .addToNotebook, .copyWord]
   static let navigation: [Self] = [
     .start, .library, .search, .newWord, .importBook, .catalog, .exportList,
   ]
@@ -18,7 +20,7 @@ enum ShortcutAction: String, CaseIterable {
     case .known: L("记得", "Got it")
     case .readWord: L("朗读单词", "Read Word")
     case .readExample: L("朗读例句", "Read Example")
-    case .bookmark: L("切换收藏", "Toggle Bookmark")
+    case .addToNotebook: L("加入单词本", "Add to Notebook")
     case .copyWord: L("复制单词", "Copy Word")
     case .start: L("开始学习", "Start Studying")
     case .library: L("返回资料库", "Back to Library")
@@ -37,7 +39,7 @@ enum ShortcutAction: String, CaseIterable {
     case .known: .init(.rightArrow, modifiers: [])
     case .readWord: .init("r")
     case .readExample: .init("r", modifiers: [.shift, .command])
-    case .bookmark: .init("d")
+    case .addToNotebook: .init("d")
     case .copyWord: .init("c", modifiers: [.shift, .command])
     case .start: .init(.return)
     case .library: .init("l")
@@ -186,7 +188,9 @@ extension Store {
     switch action {
     case .readWord, .copyWord: return true
     case .readExample: return current?[.example].isEmpty == false
-    case .bookmark: return current != nil
+    case .addToNotebook:
+      guard let current else { return false }
+      return library.notebook?[current.word.normal]?.saved(notebookSource(current)) == nil
     default: return false
     }
   }
@@ -196,7 +200,8 @@ extension Store {
     switch action {
     case .readWord: speak(word)
     case .readExample: if let current { speak(current[.example]) }
-    case .bookmark: if let current { star(current) }
+    case .addToNotebook:
+      if let current { addToNotebook(current.word, excerpt: notebookSource(current)) }
     case .copyWord:
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(word, forType: .string)

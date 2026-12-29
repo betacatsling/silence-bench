@@ -52,14 +52,14 @@ final class ShortcutTests: XCTestCase {
   func testWordKeysDoNotStealTypingOrRunTwice() throws {
     var keys = Shortcuts()
     let original = KeyboardShortcut("d")
-    XCTAssertEqual(keys.menuKey(.bookmark), original)
+    XCTAssertEqual(keys.menuKey(.addToNotebook), original)
     XCTAssertNil(keys.studyAction(for: original, revealed: false))
     let single = KeyboardShortcut("b", modifiers: [])
-    try keys.assign(single, to: .bookmark)
-    XCTAssertNil(keys.menuKey(.bookmark))
-    XCTAssertEqual(keys.studyAction(for: single, revealed: true), .bookmark)
-    XCTAssertEqual(keys.studyAction(for: single, revealed: false), .bookmark)
-    XCTAssertEqual(keys[.bookmark], single)
+    try keys.assign(single, to: .addToNotebook)
+    XCTAssertNil(keys.menuKey(.addToNotebook))
+    XCTAssertEqual(keys.studyAction(for: single, revealed: true), .addToNotebook)
+    XCTAssertEqual(keys.studyAction(for: single, revealed: false), .addToNotebook)
+    XCTAssertEqual(keys[.addToNotebook], single)
     XCTAssertNil(keys.studyAction(for: original, revealed: true))
   }
 
