@@ -139,7 +139,7 @@ extension EnvironmentValues {
 /// Compensate for the column changing width while its leading edge is moving.
 /// In particular, a trailing button in the last column stays fixed in the window.
 struct ColumnTools<Content: View>: View {
-  enum Anchor { case center, trailing, afterTabs }
+  enum Anchor { case trailing, afterTabs }
   let anchor: Anchor
   @ViewBuilder let content: Content
   @Environment(\.readingColumn) private var reading
@@ -148,7 +148,6 @@ struct ColumnTools<Content: View>: View {
 
   private var position: CGFloat {
     switch anchor {
-    case .center: width / 2
     case .trailing: width
     case .afterTabs: leading
     }
