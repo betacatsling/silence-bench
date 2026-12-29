@@ -10,6 +10,7 @@ struct ListHeading: View {
   @Environment(\.sidebarInset) private var inset
   let showsTabs: Bool
   @Binding var searching: Bool
+  @Binding var showsDetail: Bool
   @FocusState var focused: Bool
 
   private func openSearch() {
@@ -85,9 +86,14 @@ struct ListHeading: View {
         }.frame(maxWidth: .infinity, alignment: .leading).help(store.scope.title)
       }
       Spacer(minLength: 0)
-      IconAction(symbol: "magnifyingglass", title: ShortcutAction.search.title) {
-        openSearch()
-      }.controlSurface()
+      ToolGroup {
+        IconAction(
+          symbol: "magnifyingglass", title: ShortcutAction.search.title, action: openSearch)
+        IconAction(symbol: "sidebar.right", title: L("显示或隐藏详情", "Toggle details")) {
+          showsDetail.toggle()
+        }
+        .foregroundStyle(showsDetail ? accent : Color.primary)
+      }
     }
   }
 }

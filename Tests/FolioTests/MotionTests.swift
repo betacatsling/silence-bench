@@ -488,39 +488,43 @@ final class MotionTests: XCTestCase {
     let columns = SidebarColumns(window: 1150, sidebar: 222)
     for step in [0, 1, 4, 7, 3, 0, 5, 9, 10] {
       let progress = CGFloat(step) / 10
-      let width = columns.listWidth(preferred: 246, drag: 0, progress: progress)
+      let width = columns.listWidth(preferred: 320, drag: 0, progress: progress)
       let divider = 222 * progress + width
-      XCTAssertEqual(divider, 308 + 160 * progress, accuracy: 0.001)
+      XCTAssertEqual(divider, 390 + 152 * progress, accuracy: 0.001)
     }
-    // Drag from the visible edge even if the saved preference is out of range.
-    XCTAssertEqual(columns.listWidth(preferred: 246, drag: 10, progress: 0), 318)
+    XCTAssertEqual(columns.listWidth(preferred: 246, drag: 10, progress: 0), 400)
     let narrow = SidebarColumns(window: 920, sidebar: 350)
-    XCTAssertEqual(narrow.listWidth(preferred: 380, drag: -8, progress: 1), 212)
-    XCTAssertEqual(narrow.listWidth(preferred: 380, drag: 0, progress: 0.5), 300)
+    XCTAssertEqual(narrow.shown.lowerBound, 274)
+    XCTAssertEqual(narrow.shown.upperBound, 274)
   }
 
   func testTextColumnsFitEverySidebarStateAndStillRespondToResizing() {
-    for width: CGFloat in [920, 1150, 1470, 1660] {
+    for window: CGFloat in [920, 1150, 1470, 1660] {
       for sidebar: CGFloat in [204, 222, 350] {
-        let layout = ColumnLayout(window: width, sidebar: sidebar, preferredList: 246)
-        for inset: CGFloat in [0, sidebar] {
-          let available = width - inset
-          let side = ColumnLayout.inspector(width: available, sidebarHidden: inset == 0)
-          XCTAssertLessThanOrEqual(layout.article, available - side - 1)
-          XCTAssertLessThanOrEqual(layout.definition, side)
-          // The word list yields space when fewer than 350 points remain for detail.
-          let list = inset == 0 ? 308 : min(246, available - 350)
-          XCTAssertLessThanOrEqual(layout.detail, available - list - 1)
-          XCTAssertGreaterThan(layout.article, 0)
+        let columns = SidebarColumns(window: window, sidebar: sidebar)
+        for hidden in [false, true] {
+          let available = hidden ? window : window - sidebar
+          let range = hidden ? columns.hidden : columns.shown
+          XCTAssertEqual(range.lowerBound, ReadingTabs.minimumReaderWidth(sidebarHidden: hidden))
+          XCTAssertEqual(available - range.upperBound - 1, SidebarColumns.minimumDetail)
+          for preference: CGFloat in [212, 246, 400, 720, 1400] {
+            let middle = columns.listWidth(preferred: preference, drag: 0, progress: hidden ? 0 : 1)
+            let right = available - middle - 1
+            let layout = ColumnLayout(middle: middle, right: right)
+            XCTAssertLessThanOrEqual(layout.article, middle)
+            XCTAssertLessThanOrEqual(layout.definition, right)
+            XCTAssertLessThanOrEqual(layout.detail, right)
+            XCTAssertGreaterThanOrEqual(right, SidebarColumns.minimumDetail)
+          }
         }
       }
     }
-    let narrow = ColumnLayout(window: 920, sidebar: 222, preferredList: 246)
-    let wide = ColumnLayout(window: 1660, sidebar: 222, preferredList: 246)
-    XCTAssertGreaterThan(wide.article, narrow.article)
-    XCTAssertGreaterThan(wide.detail, narrow.detail)
-    XCTAssertLessThan(
-      ColumnLayout(window: 920, sidebar: 222, preferredList: 300).detail, narrow.detail)
+    let original = ColumnLayout(middle: 400, right: 527)
+    XCTAssertEqual(original, ColumnLayout(middle: 400, right: 749, shownRight: 527))
+    let wider = ColumnLayout(middle: 620, right: 307)
+    XCTAssertGreaterThan(wider.article, original.article)
+    XCTAssertLessThan(wider.definition, original.definition)
+    XCTAssertLessThan(wider.detail, original.detail)
   }
 
   @MainActor func testGutterChangeKeepsPartialLineAndWraps() throws {

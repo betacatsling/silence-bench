@@ -17,11 +17,11 @@ struct Reader<Words: View, Detail: View>: View {
   @Environment(\.listHeadingInset) private var leading
   @Environment(\.sidebarInset) private var inset
   let showsTabs: Bool
+  @Binding var inspector: Bool
   @ViewBuilder let words: Words
   @ViewBuilder let detail: Detail
   @LocalState private var query = ""
   @LocalState private var directoryOpen = false
-  @LocalState private var inspector = true
   // A newly mounted inspector needs the outgoing mode even after the parent
   // finished updating. Never reuse the last quote when switching words.
   @LocalState private var passageChange: (from: PassageSelection, to: PassageSelection)?
@@ -51,7 +51,7 @@ struct Reader<Words: View, Detail: View>: View {
     // The vocabulary list and editable word page can both be released.
     let showLibrary = !store.studying
     ReadingSplit(
-      reading: article != nil, inspecting: inspector && mark != nil, sidebarHidden: sidebarHidden,
+      reading: article != nil, inspecting: inspector, sidebarHidden: sidebarHidden,
       wordOrigin: previous?.reading
     ) {
       if showLibrary { words }
@@ -76,6 +76,10 @@ struct Reader<Words: View, Detail: View>: View {
           },
           finish: { picked = nil }
         ).environment(\.passageOrigin, origin).id(mark.id)
+      } else if displayed != nil {
+        ContentUnavailableView(
+          L("选择原文中的词语", "Select a word in the article"), systemImage: "text.magnifyingglass",
+          description: Text(L("选中后在这里查看释义。", "Its definition will appear here.")))
       }
     }
     .environment(\.changingWord, previous?.reading == selection.reading && previous != selection)
@@ -109,25 +113,21 @@ struct Reader<Words: View, Detail: View>: View {
     picked = nil
     jump = nil
     guard let article else {
-      inspector = true
       directoryOpen = false
       query = ""
       return
     }
     if let id = store.reading?.markID, let mark = article.marks.first(where: { $0.id == id }) {
       jump = ReadingJump(articleID: article.id, range: mark.range)
-      inspector = true
     } else if let range = store.reading?.selection {
       pickedArticle = article.id
       picked = ReadingMark(range: range, word: article.string(range))
-      inspector = true
       jump = ReadingJump(articleID: article.id, range: range)
     }
   }
 
   private func select(_ range: NSRange) {
     guard let article else { return }
-    inspector = true
     let matches = article.marks.filter { $0.range == range }
     if let first = matches.first {
       let hit =
@@ -175,8 +175,7 @@ struct Reader<Words: View, Detail: View>: View {
           IconAction(symbol: "sidebar.right", title: L("显示或隐藏释义", "Toggle definitions")) {
             inspector.toggle()
           }
-          .foregroundStyle(inspector && selected != nil ? accent : Color.primary)
-          .disabled(selected == nil)
+          .foregroundStyle(inspector ? accent : Color.primary)
         }
       }
     }

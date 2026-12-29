@@ -91,9 +91,12 @@ struct SearchReveal: NSViewRepresentable {
       // position. Clip only for the actual magnifier-to-field transition.
       clip.masksToBounds = true
       let offsets = progress.map { (1 - $0) * travel }
-      let positions = offsets.map {
-        NSValue(
-          point: CGPoint(x: clip.position.x + $0 * (1 - clip.anchorPoint.x), y: clip.position.y))
+      // The toggle stays in the same trailing slot as in the reader.
+      // Start the capsule one tool slot to its left, over the magnifier.
+      let grow = travel - ControlMetrics.height - 2
+      let positions = progress.map {
+        let dx = (grow - travel * clip.anchorPoint.x) * (1 - $0)
+        return NSValue(point: CGPoint(x: clip.position.x + dx, y: clip.position.y))
       }
       let sizes = offsets.map {
         NSValue(size: CGSize(width: bounds.width - $0, height: bounds.height))

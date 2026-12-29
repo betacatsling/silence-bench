@@ -4,6 +4,7 @@ struct MainWindow: View {
   @EnvironmentObject private var store: Store
   @Environment(\.accessibilityReduceMotion) private var reduced
   @LocalState private var searching = false
+  @LocalState private var showsDetail = true
   @LocalState private var sidebarHidden = false
   @LocalState private var sidebarWidth: CGFloat = 222
   @LocalState private var coveredRun: UUID?
@@ -23,10 +24,10 @@ struct MainWindow: View {
       } detail: {
         Reader(
           article: store.reading.flatMap { store.article($0.articleID) },
-          sidebarHidden: sidebarHidden, showsTabs: tabs
+          sidebarHidden: sidebarHidden, showsTabs: tabs, inspector: $showsDetail
         ) {
           VStack(spacing: 0) {
-            ListHeading(showsTabs: tabs, searching: $searching)
+            ListHeading(showsTabs: tabs, searching: $searching, showsDetail: $showsDetail)
             if store.scope == .notebook {
               NotebookList()
             } else {
@@ -59,6 +60,7 @@ struct MainWindow: View {
     .onChange(of: store.scope, initial: true) { previous, current in
       disclosure.update(from: previous, to: current)
     }
+    .onChange(of: store.showingNewWord) { if store.showingNewWord { showsDetail = true } }
     .modifier(WindowDialogs())
     .task(id: store.nextDue) {
       guard let due = store.nextDue else { return }

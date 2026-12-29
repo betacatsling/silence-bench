@@ -227,16 +227,16 @@ final class ReadingPositionTests: XCTestCase {
 
 extension ReadingPositionTests {
   func testDividerDragUsesTheDisplayedEdgeAndIndependentHiddenWidth() {
-    let narrow = SidebarColumns(window: 920, sidebar: 350)
-    XCTAssertEqual(narrow.shown.resized(380, by: -8), 212)
-    XCTAssertEqual(narrow.shown.resized(380, by: 10), 220)
+    let narrow = SidebarColumns(window: 920, sidebar: 222)
+    XCTAssertEqual(narrow.shown.resized(690, by: -8), 394)
+    XCTAssertEqual(narrow.shown.resized(690, by: 10), 402)
     let normal = SidebarColumns(window: 1150, sidebar: 222)
     for progress in [0.0, 0.25, 0.8, 1.0] {
-      let width = normal.listWidth(preferred: 246, whenHidden: 342, drag: 0, progress: progress)
-      XCTAssertEqual(width, 342 + (246 - 342) * progress, accuracy: 0.01)
+      let width = normal.listWidth(preferred: 320, whenHidden: 590, drag: 0, progress: progress)
+      XCTAssertEqual(width, 590 + (320 - 590) * progress, accuracy: 0.01)
     }
-    XCTAssertEqual(normal.listWidth(preferred: 246, whenHidden: 342, drag: -5, progress: 0), 337)
-    XCTAssertEqual(normal.listWidth(preferred: 246, whenHidden: 342, drag: -5, progress: 1), 241)
+    XCTAssertEqual(normal.listWidth(preferred: 320, whenHidden: 590, drag: -5, progress: 0), 585)
+    XCTAssertEqual(normal.listWidth(preferred: 320, whenHidden: 590, drag: -5, progress: 1), 315)
   }
 }
 
@@ -244,11 +244,11 @@ extension ReadingPositionTests {
   @MainActor func testWordTextUsesThePaneClockOnFirstVisitAndReversal() throws {
     _ = NSApplication.shared
     guard NSScreen.main != nil else { throw XCTSkip("Requires a display") }
-    let layout = ColumnLayout(window: 1150, sidebar: 222, preferredList: 246)
+    let layout = ColumnLayout(middle: 400, right: 527)
     let opening = layout.wordPosition(
-      detailWidth: 681, inspectorWidth: layout.definition, reading: true, wasReading: false)
+      width: 527, reading: true, wasReading: false)
     let closing = layout.wordPosition(
-      detailWidth: 681, inspectorWidth: layout.definition, reading: false, wasReading: true)
+      width: 527, reading: false, wasReading: true)
     XCTAssertEqual(opening.initial, closing.destination)
     XCTAssertEqual(opening.destination, closing.initial)
     let root = PaneMotion<Color>.Root(content: .white, values: EnvironmentValues())

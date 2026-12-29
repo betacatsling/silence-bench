@@ -351,9 +351,9 @@ struct Sample {
     }
     sentenceY = line(at: title, rows: 182..<290)
     noteY = line(at: word, rows: 392..<min(h, 480))
-    // The QA list starts 246 points before the divider. Its reading
+    // The QA list starts 400 points before the divider. Its reading
     // position stays measurable even if macOS dims the sidebar button.
-    firstRowY = line(at: column - 246 + 14, rows: 58..<130)
+    firstRowY = line(at: column - 400 + 14, rows: 58..<130)
   }
 
   private static func center(_ range: Range<Int>, matching: (Int) -> Bool) -> Int {

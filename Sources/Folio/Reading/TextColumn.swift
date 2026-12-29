@@ -12,28 +12,22 @@ struct ColumnLayout: Equatable {
   static let inspectorPadding: CGFloat = 26
 
   func wordPosition(
-    detailWidth: CGFloat, inspectorWidth: CGFloat, reading: Bool, wasReading: Bool?
+    width: CGFloat, reading: Bool, wasReading: Bool?
   ) -> WordTextPosition {
-    let page = max(0, detailWidth - detail) / 2 + Self.detailPadding
-    let lookup = max(0, inspectorWidth - definition) / 2 + Self.inspectorPadding
+    let page = max(0, width - detail) / 2 + Self.detailPadding
+    let lookup = max(0, width - definition) / 2 + Self.inspectorPadding
     return WordTextPosition(
       destination: reading ? lookup : page,
       initial: wasReading.map { $0 ? lookup : page })
   }
 
-  static func inspector(width: CGFloat, sidebarHidden: Bool) -> CGFloat {
-    let maxInspector = max(
-      0, width - ReadingTabs.minimumReaderWidth(sidebarHidden: sidebarHidden) - 1)
-    return min(465, max(310, width * 0.40), maxInspector)
-  }
-
-  init(window: CGFloat, sidebar: CGFloat, preferredList: CGFloat) {
-    let available = max(0, window - sidebar)
-    let list = SidebarColumns.listRange(available, hidden: false).clamped(preferredList)
-    let side = Self.inspector(width: available, sidebarHidden: false)
-    detail = min(756, max(0, available - list - 1))
-    article = min(778, max(0, available - side - 1))
-    definition = side
+  init(middle: CGFloat, right: CGFloat, shownRight: CGFloat? = nil) {
+    // When the sidebar alone disappears, center the existing text. A manual
+    // change in either mode sets the actual reading measure for both.
+    let measure = max(0, min(right, shownRight ?? right))
+    detail = min(680 + 2 * Self.detailPadding, measure)
+    definition = min(680 + 2 * Self.inspectorPadding, measure)
+    article = min(778, middle)
   }
 }
 

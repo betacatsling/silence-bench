@@ -247,7 +247,7 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: config)
     let expected = try String(contentsOf: dir.appendingPathComponent("appearance"), encoding: .utf8)
       .trimmingCharacters(in: .whitespacesAndNewlines)
-    // The QA library opens with a 222 pt sidebar and a 246 pt vocabulary list.
+    // The QA library opens with a 222 pt sidebar and a 400 pt vocabulary list.
     // Average a patch in each pane so individual glyphs cannot flip the result.
     let bitmap = NSBitmapImageRep(cgImage: image)
     for (pane, x) in [("list", 340), ("detail", image.width - 170)] {
@@ -309,7 +309,7 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
         // The first reader open also constructs the TextKit document.
         delay = 650
       case "hideSearch", "showSearch", "reverseSearch", "hide", "show", "reverse", "words",
-        "closeInspector", "openInspector",
+        "closeInspector", "openInspector", "closeDetail", "openDetail", "readClosed", "wordsClosed",
         "reverseInspector", "previewWords", "previewRead":
         delay = 420
       case "reveal", "conceal": delay = 560
@@ -384,6 +384,14 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await action("openInspector", "显示或隐藏释义")
       try await action("reverseInspector", "显示或隐藏释义", reverse: "显示或隐藏释义")
       try await action("words", "词汇")
+      // Closing either side must also survive a tab change and reopen at
+      // the original divider, in both directions.
+      try await action("closeDetail", "显示或隐藏详情")
+      try await action("readClosed", "阅读")
+      try await action("openInspector", "显示或隐藏释义")
+      try await action("closeInspector", "显示或隐藏释义")
+      try await action("wordsClosed", "词汇")
+      try await action("openDetail", "显示或隐藏详情")
       // Returning to a filtered word list keeps the inspector mounted.
       // Check both edges before search changes the toolbar or the selection.
       try await action("hide", "隐藏边栏")

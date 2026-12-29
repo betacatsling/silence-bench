@@ -181,7 +181,7 @@ struct Check {
     // The opening frame supplies the user's sidebar and list widths.
     let inset = initial.side + 14
     let list = initial.divider - inset
-    let readX = w - 1 - min(465, max(310, Int(Double(w - inset) * 0.4)))
+    let readX = initial.divider
     let tabX = inset + 46
     switch action {
     case "hide", "show", "reverse":
@@ -196,16 +196,15 @@ struct Check {
           report.append("positions=\(times.count) dividerFPS=\(String(format: "%.1f", rate))")
         }
       }
-      let reading = abs(a.divider - readX) < 6 || (action == "show" && a.divider > w / 2)
+      let reading = a.tab < (action == "show" ? 162 : tabX) + 27
       let hide = action == "hide"
       let reverse = action == "reverse"
-      let readHidden = w - 1 - min(465, max(310, Int(Double(w) * 0.4)))
-      let x = reading ? (hide ? readHidden : readX) : (hide ? max(308, list) : initial.divider)
+      let x = hide ? max(390, list) : initial.divider
       if inset < 203 { issues.append("sidebar too narrow") }
       track("side", \.side, target: hide ? 0 : initial.side, reverse: reverse)
       track(
         "divider", \.divider, target: x,
-        reverse: reverse && abs(x - max(308, list)) > 40 && !reading)
+        reverse: reverse && abs(x - max(390, list)) > 40 && !reading)
       track(
         "glass", \.tab, target: (hide ? 162 : tabX) + (reading ? 0 : 54), jitter: 16,
         reverse: reverse)
@@ -222,9 +221,20 @@ struct Check {
       let drift = widths.max()! - widths.min()!
       report.append("wordWidthΔ=\(drift)")
       if widths.contains(-1) || drift > 3 { issues.append("headword resized or missing") }
-      track("headword", \.wordX, target: action == "read" ? readX + 26 : initial.wordX)
-      track("divider", \.divider, target: action == "read" ? readX : initial.divider)
+      let centered = max(0, w - readX - 1 - 732) / 2
+      track("headword", \.wordX, target: action == "read" ? readX + centered + 26 : initial.wordX)
+      let driftX = frames.map { abs($0.divider - initial.divider) }.max() ?? w
+      report.append("dividerΔ=\(driftX)")
+      if driftX > 2 { issues.append("mode changed divider position") }
       track("glass", \.tab, target: tabX + (action == "read" ? 0 : 54), jitter: 13)
+    case "readClosed", "wordsClosed":
+      if frames.contains(where: { $0.divider != w }) { issues.append("right pane reopened") }
+      track("glass", \.tab, target: tabX + (action == "readClosed" ? 0 : 54), jitter: 13)
+    case "closeDetail", "openDetail":
+      track("detail", \.divider, target: action == "closeDetail" ? w : initial.divider)
+      if frames.contains(where: { abs($0.tab - tabX - 54) > 16 }) {
+        issues.append("word tab moved")
+      }
     case "closeInspector", "openInspector", "reverseInspector":
       track(
         "inspector", \.divider, target: action == "closeInspector" ? w : readX,
@@ -271,7 +281,7 @@ struct Check {
       let reverse = action == "reverseSearch"
       let hide = action == "hideSearch"
       track(
-        "divider", \.lowerDivider, target: hide ? max(308, list) : initial.divider, reverse: reverse
+        "divider", \.lowerDivider, target: hide ? max(390, list) : initial.divider, reverse: reverse
       )
       track("magnifier", \.searchX, target: hide ? 146 : inset + 30, reverse: reverse)
       // macOS may still be dismissing its search suggestions in the lead-in.
