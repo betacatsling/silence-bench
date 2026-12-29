@@ -64,7 +64,7 @@ struct QA {
     else { throw Failure("Unavailable QA button: " + name) }
   }
 
-  func selectRow(_ text: String) throws {
+  func row(_ text: String) throws -> AXUIElement {
     func visit(_ item: AXUIElement, row: AXUIElement?) -> AXUIElement? {
       let role = get(item, "AXRole") as? String
       let parent = role == "AXRow" ? item : row
@@ -79,8 +79,16 @@ struct QA {
       }
       return nil
     }
-    guard let row = visit(try window(), row: nil),
-      AXUIElementSetAttributeValue(row, "AXSelected" as CFString, kCFBooleanTrue) == .success
+    guard let row = visit(try window(), row: nil) else {
+      throw Failure("Cannot find QA row: " + text)
+    }
+    return row
+  }
+
+  func selectRow(_ text: String) throws {
+    guard
+      AXUIElementSetAttributeValue(try row(text), "AXSelected" as CFString, kCFBooleanTrue)
+        == .success
     else {
       throw Failure("Cannot select QA row: " + text)
     }
@@ -177,33 +185,38 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     // Resizing or toggling the sidebar can correct a stale launch appearance.
     // Check the untouched window first, including the embedded vocabulary list.
     try await checkLaunch(qa, out, size: CGSize(width: width, height: height), screen: screen)
-    // Refresh the accessibility tree before locating nested hosting views.
-    try qa.checkWindowControls()
-    try qa.press("隐藏边栏")
-    try await pause(350)
-    try qa.checkWindowControls()
-    try qa.press("显示边栏")
-    try await pause(500)
-    try qa.checkWindowControls()
-    print("Window controls hit-tested before, during and after sidebar collapse")
-    try await capture(qa, out, expectedSize: CGSize(width: width, height: height))
-    if !qa.app.isActive { qa.app.activate(options: [.activateAllWindows]) }
-    try qa.press("设置")
-    // AXWindows can be empty during a Space change, or still list the main
-    // window first. Wait for the same settings window that we will record.
-    for _ in 0..<60 {
-      try await pause(100)
-      for window in qa.get(qa.root, "AXWindows") as? [AXUIElement] ?? [] {
-        var size = CGSize.zero
-        guard let value = qa.get(window, "AXSize"),
-          AXValueGetValue(value as! AXValue, .cgSize, &size), size.width == 500
-        else { continue }
-        try await pause(500)
-        try await capture(QA(app: qa.app, recordingWindow: window), out, expectedSize: nil)
-        return
+    #if MOTION_TIMING
+      let window = try await recordingWindow(qa, settings: false)
+      try await MotionTiming().run(qa, window: window, out: out, hz: screen.maximumFramesPerSecond)
+    #else
+      // Refresh the accessibility tree before locating nested hosting views.
+      try qa.checkWindowControls()
+      try qa.press("隐藏边栏")
+      try await pause(350)
+      try qa.checkWindowControls()
+      try qa.press("显示边栏")
+      try await pause(500)
+      try qa.checkWindowControls()
+      print("Window controls hit-tested before, during and after sidebar collapse")
+      try await capture(qa, out, expectedSize: CGSize(width: width, height: height))
+      if !qa.app.isActive { qa.app.activate(options: [.activateAllWindows]) }
+      try qa.press("设置")
+      // AXWindows can be empty during a Space change, or still list the main
+      // window first. Wait for the same settings window that we will record.
+      for _ in 0..<60 {
+        try await pause(100)
+        for window in qa.get(qa.root, "AXWindows") as? [AXUIElement] ?? [] {
+          var size = CGSize.zero
+          guard let value = qa.get(window, "AXSize"),
+            AXValueGetValue(value as! AXValue, .cgSize, &size), size.width == 500
+          else { continue }
+          try await pause(500)
+          try await capture(QA(app: qa.app, recordingWindow: window), out, expectedSize: nil)
+          return
+        }
       }
-    }
-    throw Failure("Settings window did not become ready")
+      throw Failure("Settings window did not become ready")
+    #endif
   }
 
   static func recordingWindow(_ qa: QA, settings: Bool) async throws -> SCWindow {
@@ -292,16 +305,24 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
     func action(_ label: String, _ button: String, reverse: String? = nil) async throws {
       try await pause(delay)
       switch label {
-      case "hideSearch", "showSearch", "reverseSearch", "hide", "show", "reverse", "read", "words",
+      case "read":
+        // The first reader open also constructs the TextKit document.
+        delay = 650
+      case "hideSearch", "showSearch", "reverseSearch", "hide", "show", "reverse", "words",
         "closeInspector", "openInspector",
         "reverseInspector", "previewWords", "previewRead":
         delay = 420
-      case "search", "escape", "library", "study", "themes": delay = 360
+      case "reveal", "conceal": delay = 560
+      // A new screen also needs to attach its scroll views. Do not count
+      // that work as part of the following gesture on a busy display.
+      case "study", "library": delay = 820
+      case "search": delay = 650
+      case "escape", "themes", "selectWord", "coast", "fold", "unfold": delay = 460
       default: delay = 270
       }
       events.append("\(Int((CACurrentMediaTime()-start)*1000)) \(label)")
       switch label {
-      case "all", "stars", "otherBook", "coast", "chapter": try qa.selectRow(button)
+      case "all", "stars", "otherBook", "coast", "chapter", "selectWord": try qa.selectRow(button)
       case "reverseSearch":
         // Inactive windows don't reliably dispatch menu shortcuts. Hold the
         // same toggle so the second press needn't search the tree mid-slide.
@@ -322,6 +343,12 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
         }
       case "filter": qa.key(0, text: "shore")
       case "escape": qa.key(53)
+      case "conceal":
+        if !qa.app.isActive {
+          qa.app.activate(options: [.activateAllWindows])
+          try await pause(120)
+        }
+        qa.key(53)
       default: try qa.press(button)
       }
       if let reverse {
@@ -344,6 +371,9 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await action("shortcuts", "快捷键")
       try await action("general", "通用")
     } else {
+      try await action("selectWord", "shore")
+      try await action("selectWord", "ripple")
+      try await action("selectWord", "tide")
       try await action("hide", "隐藏边栏")
       try await action("show", "显示边栏")
       try await action("reverse", "隐藏边栏", reverse: "显示边栏")
@@ -365,6 +395,8 @@ final class Recorder: NSObject, SCRecordingOutputDelegate {
       try await action("filter", "")
       try await action("escape", "")
       try await action("study", "开始学习")
+      try await action("reveal", "看释义")
+      try await action("conceal", "")
       try await action("reveal", "看释义")
       try await action("known", "记得")
       try await action("undo", "撤销上一次作答")

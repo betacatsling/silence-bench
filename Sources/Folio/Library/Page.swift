@@ -3,27 +3,33 @@ import SwiftUI
 struct Page: View {
   @EnvironmentObject private var store: Store
   let entry: Entry
-  var studying = false
+  var studyTitle: StudyTitle?
   var body: some View {
     VStack(alignment: .leading, spacing: 24) {
-      EntryHeading(entry: entry, source: entry[.group].isEmpty ? entry.book : entry[.group])
-      if !entry[.meaning].isEmpty || !entry[.definition].isEmpty {
-        ContextMeaning(entry: entry)
-      }
-      let points = store.origins(entry)
-      if !entry[.example].isEmpty || !entry[.scene].isEmpty || !entry[.source].isEmpty
-        || !entry[.translation].isEmpty || !points.isEmpty
-      {
-        EntryPassage(entry: entry, points: points)
-      }
-      if !studying,
-        let saved = store.library.notebook?[entry.word.normal]?.saved(store.notebookSource(entry))
-      {
-        NotebookFields(word: entry.word, source: saved, showExample: false)
-      }
-      NoteSection(entry: entry).id(entry.id)
-      ExtraEntryFields(entry: entry, editable: !studying)
+      EntryHeading(
+        entry: entry, source: entry[.group].isEmpty ? entry.book : entry[.group],
+        studyTitle: studyTitle)
+      explanation
     }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  @ViewBuilder private var explanation: some View {
+    if !entry[.meaning].isEmpty || !entry[.definition].isEmpty {
+      ContextMeaning(entry: entry)
+    }
+    let points = store.origins(entry)
+    if !entry[.example].isEmpty || !entry[.scene].isEmpty || !entry[.source].isEmpty
+      || !entry[.translation].isEmpty || !points.isEmpty
+    {
+      EntryPassage(entry: entry, points: points)
+    }
+    if studyTitle == nil,
+      let saved = store.library.notebook?[entry.word.normal]?.saved(store.notebookSource(entry))
+    {
+      NotebookFields(word: entry.word, source: saved, showExample: false)
+    }
+    NoteSection(entry: entry).id(entry.id)
+    ExtraEntryFields(entry: entry, editable: studyTitle == nil)
   }
 }
 
@@ -32,12 +38,17 @@ struct EntryHeading: View {
   let entry: Entry
   let source: String
   var symbol = "book.closed"
+  var studyTitle: StudyTitle?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Label(source, systemImage: symbol)
         .font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(2).help(source)
-      Headword(entry.word)
+      if let studyTitle {
+        StudyHeadword(entry: entry, title: studyTitle, answer: true)
+      } else {
+        Headword(entry.word)
+      }
       PronunciationRow(word: entry.word, ipa: entry[.ipa])
     }
   }

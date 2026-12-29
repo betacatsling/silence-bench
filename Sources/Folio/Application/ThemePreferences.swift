@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct ThemePreferences: View {
   @EnvironmentObject private var settings: AppSettings
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.colorScheme) private var scheme
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.paperImage) private var paperImage
@@ -125,8 +126,10 @@ struct ThemePreferences: View {
             if selected {
               Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
                 .foregroundStyle(.white, theme.button).padding(illustrated ? 5 : 6)
+                .transition(.scale(scale: 0.45).combined(with: .opacity))
             }
           }
+          .animation(Motion.Response.release.animation(reduced: reduced), value: selected)
         Text(theme.title).font(.callout).fontWeight(selected ? .semibold : .regular)
       }.contentShape(Rectangle())
     }.buttonStyle(.plain)

@@ -44,4 +44,8 @@ cleanup_motion_test() {
   /usr/bin/find "$home" -depth -delete
 }
 trap cleanup_motion_test EXIT
-.build/motion-record "$pid" "$width" "$height" "$screen" "$out"
+if [[ "${7:-}" == --measure ]]; then
+  .build/motion-timing "$pid" "$width" "$height" "$screen" "$out"
+else
+  .build/motion-record "$pid" "$width" "$height" "$screen" "$out"
+fi

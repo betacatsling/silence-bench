@@ -1,12 +1,19 @@
 import SwiftUI
 
+extension EnvironmentValues {
+  @Entry var changingWord = false
+  @Entry var tracksWordSelection = false
+}
+
 /// Own the scroll proxy and dictionary anchors together. Reset the lookup when a
 /// headword changes, but keep its containing editor alive while a note is saved.
 struct WordDetail<Content: View>: View {
   enum Layout { case standard, inspector }
 
+  @Environment(\.changingWord) private var changing
   @Environment(\.wordColumns) private var columns
   let word: String
+  var entryID: UUID?
   var layout: Layout = .standard
   var showsHeadword = true
   @ViewBuilder let content: Content
@@ -16,8 +23,14 @@ struct WordDetail<Content: View>: View {
   }
 
   var body: some View {
-    TextColumn {
+    let entrance =
+      changing
+      ? WordEntrance(id: entryID, word: word, inspector: layout == .inspector) : nil
+    TextColumn(entrance: entrance) {
       document
+        // Reset scroll, editor and lookup together without rebuilding the
+        // outer AppKit host and its column measurement on every key press.
+        .id(entryID)
         .scrollClipDisabled(layout == .inspector)
         .clipShape(WordViewport(extraWidth: columns?.detail ?? 0))
     }
@@ -143,8 +156,8 @@ struct PronunciationRow: View {
 struct WordListRow<Badges: View, Subtitle: View>: View {
   @Environment(\.benchAccent) private var accent
   @Environment(\.colorSchemeContrast) private var contrast
-  @Environment(\.benchGlass) private var glass
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @Environment(\.tracksWordSelection) private var tracksSelection
   let word: String
   let selected: Bool
   var lines = 1
@@ -162,6 +175,7 @@ struct WordListRow<Badges: View, Subtitle: View>: View {
         Text(word).font(.system(size: 15, weight: selected ? .semibold : .medium))
           .lineLimit(lines)
           .foregroundStyle(ink)
+          .animation(Motion.feedback.animation(reduced: reduced), value: selected)
         Spacer()
         badges
       }
@@ -175,15 +189,112 @@ struct WordListRow<Badges: View, Subtitle: View>: View {
         // AppKit highlights on mouse-down, before the selection binding changes.
         // Prepare every visible row, but draw glass only on the selected one.
         WordSelectionBackground().allowsHitTesting(false)
-        if selected {
-          selectionSurface.padding(.horizontal, -7).allowsHitTesting(false)
+        if selected && !tracksSelection {
+          WordSelectionSurface().padding(.horizontal, -7).allowsHitTesting(false)
         }
       }
     }
+    .anchorPreference(key: WordSelectionBounds.self, value: .bounds) { selected ? $0 : nil }
     .listRowSeparator(.hidden)
   }
+}
 
-  @ViewBuilder private var selectionSurface: some View {
+private struct WordSelectionBounds: PreferenceKey {
+  static let defaultValue: Anchor<CGRect>? = nil
+  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+    value = value ?? nextValue()
+  }
+}
+
+/// Resolve the selected row in the list's own coordinates. Scroll and
+/// resize follow the row directly. Only a new selection moves the glass.
+struct WordSelectionTrack<ID: Equatable>: ViewModifier {
+  @Environment(\.colorSchemeContrast) private var contrast
+  let selection: ID
+
+  func body(content: Content) -> some View {
+    content.environment(\.tracksWordSelection, true)
+      .backgroundPreferenceValue(WordSelectionBounds.self) { anchor in
+        GeometryReader { geo in
+          if let anchor, contrast != .increased {
+            let rect = geo[anchor].insetBy(dx: -7, dy: 0)
+            MovingSelection(selection: selection, rect: rect)
+          }
+        }
+        .clipped().allowsHitTesting(false).accessibilityHidden(true)
+      }
+  }
+}
+
+/// Keep the live glass at the row's final bounds. Scrolling moves those
+/// bounds directly, independently of any remaining selection displacement.
+private struct MovingSelection<ID: Equatable>: NSViewRepresentable {
+  let selection: ID
+  let rect: CGRect
+  @Environment(\.colorScheme) private var scheme
+  typealias Root = PaneMotion<WordSelectionSurface>.Root
+
+  func makeNSView(context: Context) -> Host {
+    Host(root: Root(content: WordSelectionSurface(), values: context.environment))
+  }
+
+  func updateNSView(_ host: Host, context: Context) {
+    var values = context.environment
+    values.colorScheme = scheme
+    host.glass.rootView = Root(content: WordSelectionSurface(), values: values)
+    host.move(selection, rect: rect, reduced: values.accessibilityReduceMotion)
+  }
+
+  final class Host: NSView {
+    let glass: NSHostingView<Root>
+    private var last: ID?
+    override var isFlipped: Bool { true }
+
+    init(root: Root) {
+      glass = NSHostingView(rootView: root)
+      super.init(frame: .zero)
+      wantsLayer = true
+      glass.sizingOptions = []
+      glass.safeAreaRegions = []
+      addSubview(glass)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func move(_ id: ID, rect: CGRect, reduced: Bool) {
+      let key = "bench.selection"
+      let previous = glass.frame
+      let switched = last != nil && last != id
+      last = id
+      let inFlight = switched && glass.layer?.animation(forKey: key) != nil
+      let current = inFlight ? glass.layer?.presentation()?.frame ?? previous : previous
+      glass.frame = rect
+      guard !reduced else {
+        glass.layer?.removeAnimation(forKey: key)
+        return
+      }
+      guard switched, let layer = glass.layer, let screen = window?.screen, rect.height > 0 else {
+        return
+      }
+      let transforms = Motion.disclosure.samples.map { t in
+        var transform = CATransform3DIdentity
+        transform.m22 = 1 + (current.height / rect.height - 1) * (1 - t)
+        let shift = (current.height - rect.height) * layer.anchorPoint.y
+        transform.m42 = (current.minY - rect.minY + shift) * (1 - t)
+        return NSValue(caTransform3D: transform)
+      }
+      layer.add(
+        Motion.disclosure.group([Motion.track("transform", transforms)], on: screen), forKey: key)
+    }
+  }
+}
+
+private struct WordSelectionSurface: View {
+  @Environment(\.benchAccent) private var accent
+  @Environment(\.benchGlass) private var glass
+  @Environment(\.colorScheme) private var scheme
+
+  @ViewBuilder var body: some View {
     let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
     if #available(macOS 26.0, *), glass.level > 0 {
       // Blend only the glass layer, leaving the lettering and badges at full contrast.

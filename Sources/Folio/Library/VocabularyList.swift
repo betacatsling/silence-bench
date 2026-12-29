@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct VocabularyList: View {
+  // Study releases the browser's array immediately. Keep this render's
+  // input until the outgoing list is covered by the new page.
+  let entries: [Entry]
   @EnvironmentObject private var store: Store
   @LocalState private var selectedInList: UUID?
 
@@ -16,7 +19,7 @@ struct VocabularyList: View {
 
   var body: some View {
     ScrollViewReader { proxy in
-      List(store.visible, selection: selection) { entry in
+      List(entries, selection: selection) { entry in
         WordListRow(word: entry.word, selected: store.selection == entry.id) {
           if store.library.personalStars(entry.word) > 0 {
             Image(systemName: "star.fill").foregroundStyle(.orange).font(.caption)
@@ -44,6 +47,7 @@ struct VocabularyList: View {
         }
       }
       .listStyle(.inset).scrollContentBackground(.hidden)
+      .modifier(WordSelectionTrack(selection: store.selection))
       // AppKit also uses this as the estimate for offscreen rows. A smaller
       // estimate changes the document height mid-bounce and resets the clip.
       .environment(\.defaultMinListRowHeight, 60)

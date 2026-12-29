@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ListHeading: View {
   @Environment(\.benchAccent) private var accent: Color
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
   @Environment(\.listHeadingInset) private var leading
@@ -21,34 +22,31 @@ struct ListHeading: View {
   }
 
   var body: some View {
+    let expanded = searching || !store.query.isEmpty
+    let width =
+      columnWidth - ReadingTabs.leadingInset(sidebarHidden: inset == 0)
+      - ControlMetrics.inset
     VStack(spacing: 0) {
       ControlBar {
-        if searching || !store.query.isEmpty {
-          SearchControl(
-            prompt: L("搜索", "Search"), query: $store.query, focused: $focused,
-            alwaysShowClear: true,
-            targetWidth: columnWidth - ReadingTabs.leadingInset(sidebarHidden: inset == 0)
-              - ControlMetrics.inset,
-            clear: closeSearch, close: closeSearch)
-        } else {
-          if showsTabs {
-            Color.clear.frame(width: ReadingTabs.width)
-          } else {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(store.scope.title).font(
-                .system(size: 14, weight: .semibold)
-              )
-              .lineLimit(1)
-              let count = store.scope == .notebook ? store.marked.count : store.visible.count
-              Text(L("\(count) 个词条", "\(count) entries")).font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading).help(store.scope.title)
-          }
-          Spacer(minLength: 0)
-          IconAction(symbol: "magnifyingglass", title: ShortcutAction.search.title) {
-            openSearch()
-          }.controlSurface()
+        ZStack(alignment: .trailing) {
+          if !expanded { heading.transition(.opacity) }
+          Color.clear.frame(height: ControlMetrics.height).allowsHitTesting(false)
         }
+        .animation(Motion.Response.disclosure.animation(reduced: reduced), value: expanded)
+      }
+      // A glass container composites its children as one surface. Keep the
+      // moving field above it so the native capsule can animate independently.
+      .overlay {
+        SearchReveal(
+          control: expanded
+            ? SearchControl(
+              prompt: L("搜索", "Search"), query: $store.query, focused: $focused,
+              alwaysShowClear: true, targetWidth: width, clear: closeSearch, close: closeSearch)
+            : nil
+        )
+        .frame(height: ControlMetrics.height)
+        .padding(.horizontal, ControlMetrics.inset)
+        .allowsHitTesting(expanded).accessibilityHidden(!expanded)
       }
       .padding(.leading, leading - ControlMetrics.inset)
       .background(
@@ -73,10 +71,30 @@ struct ListHeading: View {
       }
     }
   }
+
+  private var heading: some View {
+    HStack(spacing: ControlMetrics.spacing) {
+      if showsTabs {
+        Color.clear.frame(width: ReadingTabs.width)
+      } else {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(store.scope.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+          let count = store.scope == .notebook ? store.marked.count : store.visible.count
+          Text(L("\(count) 个词条", "\(count) entries")).font(.system(size: 12))
+            .foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading).help(store.scope.title)
+      }
+      Spacer(minLength: 0)
+      IconAction(symbol: "magnifyingglass", title: ShortcutAction.search.title) {
+        openSearch()
+      }.controlSurface()
+    }
+  }
 }
 
 struct DetailControls: View {
   @EnvironmentObject private var store: Store
+  let entry: Entry?
   var body: some View {
     ControlBar {
       IconAction(symbol: "square.and.pencil", title: ShortcutAction.newWord.title) { store.new() }
@@ -84,7 +102,7 @@ struct DetailControls: View {
       Spacer(minLength: 0)
       ColumnTools(anchor: .trailing) {
         ToolGroup {
-          if let entry = store.current {
+          if let entry {
             IconAction(symbol: "pencil", title: L("编辑词条", "Edit entry")) { store.editWord(entry) }
           }
           ToolMenu(symbol: "ellipsis", title: L("更多操作", "More actions")) {
@@ -99,7 +117,7 @@ struct DetailControls: View {
             }
             Button(L("导出当前列表…", "Export list…")) { store.export(backup: false) }
             Button(L("备份所有词书…", "Back up library…")) { store.export(backup: true) }
-            if let entry = store.current {
+            if let entry {
               Divider()
               Button(L("删除单词…", "Delete word…"), role: .destructive) {
                 store.pendingRemoval = .entry(entry)
@@ -107,7 +125,7 @@ struct DetailControls: View {
             }
           }
         }
-        if let entry = store.current, store.scope != .notebook {
+        if let entry, store.scope != .notebook {
           NotebookAction(word: entry.word, source: store.notebookSource(entry))
         }
       }

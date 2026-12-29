@@ -14,6 +14,7 @@ struct NotebookAction: View {
     IconAction(symbol: saved ? "star.fill" : "star", title: title) {
       store.addToNotebook(word, excerpt: source)
     }
+    .id(word)
     .foregroundStyle(saved ? Color.orange : accent)
     .controlSurface(saved ? .neutral : .accent).disabled(saved)
     .accessibilityIdentifier("folio.add-to-notebook")
@@ -26,6 +27,7 @@ struct NotebookAction: View {
 
 struct PersonalStars: View {
   @EnvironmentObject private var store: Store
+  @Environment(\.accessibilityReduceMotion) private var reduced
   let word: String
   var source: NotebookExcerpt?
   @LocalState private var preview: Int?
@@ -42,6 +44,10 @@ struct PersonalStars: View {
           Image(systemName: filled ? "star.fill" : "star")
             .font(ControlMetrics.icon)
             .foregroundStyle(filled ? Color.orange : Color.secondary.opacity(0.65))
+            .scaleEffect(preview == n && !reduced ? 1.18 : 1)
+            .offset(y: preview == n && !reduced ? -2 : 0)
+            .animation(Motion.Response.release.animation(reduced: reduced), value: preview)
+            .symbolEffect(.bounce, options: .speed(1.4), value: !reduced && saved == n)
             .frame(width: 22, height: 28)
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -92,6 +98,7 @@ struct NotebookList: View {
               Button(L("移出单词本", "Remove from Notebook")) { store.mark(item.word, 0) }
             }
         }.listStyle(.inset).scrollContentBackground(.hidden)
+          .modifier(WordSelectionTrack(selection: store.notebookSelection))
           .onChange(of: store.notebookSelection) { _, key in
             if let key { proxy.scrollTo(key) }
           }

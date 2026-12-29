@@ -35,6 +35,7 @@ struct ReadingTabs: View {
       Text(title).font(.system(size: 13, weight: active ? .semibold : .medium))
         .foregroundStyle(active ? accent : .secondary)
         .frame(width: track.stride, height: ControlMetrics.height - 6)
+        .animation(Motion.selection.animation(reduced: reduceMotion), value: active)
         .contentShape(Capsule())
     }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
   }

@@ -35,6 +35,7 @@ struct Sample {
   let searchVisible: Bool
   let searchX, markerX: Int
   let chaptersVisible: Bool
+  let nextBookY: Int
   let lowerDivider: Int
   let studyButton, libraryButton, settingsTab: Int
   let ink: [UInt8]
@@ -151,6 +152,7 @@ struct Sample {
       searchX = -1
       markerX = -1
       chaptersVisible = false
+      nextBookY = -1
       lowerDivider = -1
       return
     }
@@ -176,6 +178,15 @@ struct Sample {
       for x in 26...115 where abs(green(x, y) - background) > 28 { chapterInk += 1 }
     }
     chaptersVisible = chapterInk > 30
+    // During a fold several rows pass through the old chapter scanline.
+    // Follow the lower book icon instead. Its solid spine distinguishes
+    // it from the narrower chapter glyphs and from the count label.
+    nextBookY = (274...439).last { y in
+      let background = green(154, y)
+      return (21...36).filter { x in
+        abs(green(x, y) - background) > 30 || abs(tint(x, y)) > 42
+      }.count >= 7
+    } ?? -1
     func primary(_ x: Int, _ y: Int) -> Bool {
       tint(x, y) > 22 && green(x, y) < 176 && green(x, y) > 30
     }
@@ -195,7 +206,7 @@ struct Sample {
         tip = x
       }
     }
-    side =
+    let solidEdge =
       (0..<360).last { x in
         // The word selection also uses the accent. Confirm the button just
         // above the first row, allowing for the curve of its trailing end.
@@ -207,7 +218,10 @@ struct Sample {
           let paper = foreground(i, 51)
           return paper - foreground(i, 61) > 8 && paper - foreground(i, 85) > 8
         }
-      } ?? ((20..<85).contains(tip) ? tip : 0)
+      } ?? 0
+    // At the crossover both detectors can see the fading button. The
+    // solid-patch test loses its top/bottom stripes before the center does.
+    side = max(solidEdge, (20..<85).contains(tip) ? tip : 0)
     tab = Self.center(max(128, side + 20)..<min(510, w)) { x in
       // The top of the moving lens is brighter than dark glass and darker
       // than light glass, even on palettes without any teal.

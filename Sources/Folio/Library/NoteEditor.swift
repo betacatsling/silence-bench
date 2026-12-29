@@ -132,6 +132,9 @@ struct InlineNote: View {
       .font(.system(size: 15)).lineSpacing(5)
 
     }
+    .onChange(of: store.isShowingStudy) {
+      if editing { editing = false }
+    }
     .onChange(of: store.reading?.articleID) { _, _ in
       if editing { editing = false }
     }

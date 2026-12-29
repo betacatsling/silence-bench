@@ -2,23 +2,32 @@ import SwiftUI
 
 struct LibraryDetail: View {
   @EnvironmentObject private var store: Store
+  @Environment(\.accessibilityReduceMotion) private var reduced
 
   var body: some View {
-    if let draft = store.activeWordDraft {
-      WordEditor(draft: draft).id(draft.entry.id)
-    } else {
-      VStack(spacing: 0) {
-        DetailControls()
-        detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+    // The study cursor can already point at a different word while its
+    // cover is opening. Keep the library tied to its own selected row.
+    let entry = store.selection.flatMap(store.entry)
+    let draft = store.activeWordDraft
+    ZStack {
+      if let draft {
+        WordEditor(draft: draft).id(draft.entry.id)
+          .transition(.opacity.combined(with: .offset(y: 14)))
+      } else {
+        VStack(spacing: 0) {
+          DetailControls(entry: entry)
+          detail(entry).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.transition(.opacity)
       }
     }
+    .animation(Motion.selection.animation(reduced: reduced), value: draft != nil)
   }
 
-  @ViewBuilder private var detail: some View {
+  @ViewBuilder private func detail(_ entry: Entry?) -> some View {
     if store.scope == .notebook {
       NotebookDetail()
-    } else if let entry = store.current {
-      WordDetail(word: entry.word) { Page(entry: entry) }.id(entry.id)
+    } else if let entry {
+      WordDetail(word: entry.word, entryID: entry.id) { Page(entry: entry) }
     } else if store.library.entries.isEmpty {
       emptyLibrary
     } else {

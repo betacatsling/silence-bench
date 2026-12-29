@@ -6,6 +6,7 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
   let reading: Bool
   let inspecting: Bool
   let sidebarHidden: Bool
+  var wordOrigin: Bool?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.sidebarInset) private var inset
   @Environment(\.expandedSidebarWidth) private var expandedWidth
@@ -41,7 +42,9 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
       let split = reading ? bodyWidth : list
       let detailWidth = max(0, width - list - 1)
       let wordPosition = layout.wordPosition(
-        detailWidth: detailWidth, inspectorWidth: side, reading: reading, wasReading: covered?.reading)
+        detailWidth: detailWidth, inspectorWidth: side, reading: reading,
+        // The first inspector can attach after the parked layout has updated.
+        wasReading: wordOrigin ?? covered?.reading)
 
       let current = CoveredColumns(
         reading: reading, height: geo.size.height, body: bodyWidth, detail: detailWidth,
@@ -49,18 +52,24 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
       let parked = covered.flatMap { $0.reading == reading ? $0 : nil } ?? current
       let page = reading ? parked : current
       let reader = reading ? current : parked
+      // The article travels under the moving seam. Counter the shift in
+      // both the mask and the artwork so their window coordinates stay fixed.
+      let recess = reading ? 0 : min(52, list * 0.2)
 
       ZStack(alignment: .leading) {
         // The list's trailing edge and the detail divider move together.
         // Limit layout updates to the changing width inside that moving layer.
-        PaneMotion(reading: false, destination: inset, revealFrom: 0) {
+        PaneMotion(reading: false, destination: inset, revealFrom: 0, liftsEdge: true) {
           let canvas = max(columns.shown.upperBound, columns.hidden.upperBound)
           PaneMotion(reading: false, destination: list) {
             words
               .environment(\.columnWidth, list)
               .modifier(ListMeasure(
                 width: list, leading: ReadingTabs.leadingInset(sidebarHidden: sidebarHidden)))
-              .animation(Motion.sidebar.animation(reduced: reduceMotion), value: sidebarHidden)
+              // An opaque article covers this list. Install its final width
+              // once instead of resizing hidden native rows on every frame.
+              .animation(
+                Motion.sidebar.animation(reduced: reduceMotion || reading), value: sidebarHidden)
               .frame(width: canvas, height: page.height, alignment: .trailing)
           }
           .frame(width: canvas, height: page.height)
@@ -74,24 +83,24 @@ struct ReadingSplit<Words: View, Detail: View, TextPane: View, Inspector: View>:
         .accessibilityHidden(reading)
 
         PaneMotion(
-          reading: reading, destination: inset,
-          revealFrom: reading ? 0 : list
+          reading: reading, destination: inset - recess,
+          revealFrom: reading ? 0 : list + recess
         ) {
           text.environment(\.columnWidth, reader.body)
             .environment(\.readingColumn, inspecting)
             .environment(\.textColumnWidth, reader.layout.article)
             .frame(width: reader.body, height: reader.height)
             .frame(width: geo.size.width, alignment: .leading)
-            .background { PanePaper(width: geo.size.width, x: inset) }
+            .background { PanePaper(width: geo.size.width, x: inset - recess, reading: reading) }
         }
         .frame(width: geo.size.width, height: geo.size.height)
-        .offset(x: inset)
+        .offset(x: inset - recess)
         .allowsHitTesting(reading)
         .accessibilityHidden(!reading)
 
         PaneMotion(
           reading: reading, inspecting: reading && inspecting,
-          destination: inset + split
+          destination: inset + split, liftsEdge: true
         ) {
           ZStack(alignment: .leading) {
             detail

@@ -4,13 +4,26 @@ import SwiftUI
 struct Session: View {
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @LocalState private var message = ""
+  // Snapshot the visible face for the brief return to the library.
+  let entry: Entry
+  let position: Int
+  let revealed: Bool
 
   private func handleKey(_ event: NSEvent) -> Bool {
     guard store.isShowingStudy, store.current != nil, store.panel == nil, store.error == nil,
-      store.pendingRemoval == nil,
-      let key = KeyboardShortcut(event: event)
+      store.pendingRemoval == nil
     else { return false }
+    // The incoming scroll view may not have a focused child yet. Route
+    // Escape through the same window handler as Reveal, including mid-turn.
+    if event.keyCode == 53,
+      event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+    {
+      if !event.isARepeat { goBack() }
+      return true
+    }
+    guard let key = KeyboardShortcut(event: event) else { return false }
     if key == KeyboardShortcut("z"), store.canUndoAnswer {
       if !event.isARepeat { undo() }
       return true
@@ -46,24 +59,27 @@ struct Session: View {
     } catch { message = error.localizedDescription }
   }
 
+  private func goBack() {
+    if store.revealed { store.hideAnswer() } else { store.browse() }
+  }
+
   var body: some View {
     VStack(spacing: 0) {
-      if let entry = store.current {
-        controls(entry)
-        Group {
-          if store.revealed { back(entry) } else { front(entry) }
-        }.id(store.position).frame(maxWidth: .infinity, maxHeight: .infinity)
-          .prefetchDictionary(entry.word)
-        if !message.isEmpty { Text(message).foregroundStyle(.red) }
-        actions.glassGroup().padding(.horizontal, 24).padding(.vertical, 25)
-      }
+      controls(entry)
+      StudyDeck(entry: entry, position: position, revealed: revealed)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .prefetchDictionary(entry.word)
+      if !message.isEmpty { Text(message).foregroundStyle(.red) }
+      actions(revealed: revealed)
+        .glassGroup().padding(.horizontal, 24).padding(.vertical, 25)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background { BenchPaper() }
     .background { WindowKeyHandler(handle: handleKey) }
-    .onChange(of: store.position) { store.voicePlayer.stop() }
+    .onChange(of: position) { store.voicePlayer.stop() }
     .onDisappear { store.voicePlayer.stop() }
-    .onExitCommand { if store.revealed { store.hideAnswer() } else { store.browse() } }
+    .onExitCommand(perform: goBack)
   }
 
   private func controls(_ entry: Entry) -> some View {
@@ -72,11 +88,12 @@ struct Session: View {
       LabeledAction(symbol: "chevron.left", title: L("资料库", "Library")) {
         store.browse()
       }.help(ShortcutAction.library.title)
-      if !store.revealed, let point = store.preferredOrigin(entry) {
+      if !revealed, let point = store.preferredOrigin(entry) {
         LabeledAction(symbol: "text.viewfinder", title: L("回到原句", "Show in article"), role: .accent)
         {
           store.openReading(point)
         }
+        .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .leading)))
       }
       Spacer()
       if store.indexing { ProgressView().controlSize(.small) }
@@ -88,10 +105,56 @@ struct Session: View {
         }.help(store.studyTitle)
       }
       NotebookAction(word: entry.word, source: store.notebookSource(entry))
+    }.animation(Motion.selection.animation(reduced: reduced), value: revealed)
+  }
+
+  // The primary control keeps its identity and contracts toward the right,
+  // leaving room for the secondary choice. The footer stays the same height.
+  private func actions(revealed: Bool) -> some View {
+    HStack(spacing: 12) {
+      if revealed {
+        Button(ShortcutAction.missed.title) { perform(.missed) }
+          .buttonStyle(RecallButtonStyle(remembered: false))
+          .transition(.scale(scale: 0.76, anchor: .trailing).combined(with: .opacity))
+      }
+      Button {
+        perform(revealed ? .known : .reveal)
+      } label: {
+        if revealed {
+          RecallLabel(remembered: true) { Text(ShortcutAction.known.title) }
+        } else {
+          Text(ShortcutAction.reveal.title).font(.system(size: 17, weight: .semibold))
+            .frame(width: 214, height: 48)
+        }
+      }.buttonStyle(ActionStyle())
+    }
+    .frame(height: 48)
+    .animation(Motion.Response.disclosure.animation(reduced: reduced), value: revealed)
+  }
+}
+
+struct StudyFace: View {
+  @EnvironmentObject private var settings: AppSettings
+  let entry: Entry
+  let title: StudyTitle
+  let revealed: Bool
+
+  var body: some View {
+    if revealed {
+      HStack(alignment: .top, spacing: 0) {
+        ScrollView {
+          Page(entry: entry, studyTitle: title).padding(.horizontal, 34).padding(.vertical, 12)
+        }
+        .scrollClipDisabled()
+        .frame(maxWidth: .infinity)
+        Divider()
+      }
+    } else {
+      front
     }
   }
 
-  func front(_ entry: Entry) -> some View {
+  private var front: some View {
     GeometryReader { geo in
       ScrollView {
         VStack(spacing: 0) {
@@ -100,7 +163,7 @@ struct Session: View {
             Text(entry[.group]).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
               .padding(.bottom, 18)
           }
-          Headword(entry.word, size: .study).multilineTextAlignment(.center)
+          StudyHeadword(entry: entry, title: title)
           PronunciationRow(word: entry.word, ipa: entry[.ipa], size: .study).padding(.top, 12)
           if settings.showExample && !entry[.example].isEmpty {
             Spacer().frame(height: 44)
@@ -118,35 +181,17 @@ struct Session: View {
       }
     }
   }
-  func back(_ entry: Entry) -> some View {
-    HStack(alignment: .top, spacing: 0) {
+
+}
+
+struct StudyDictionary: View {
+  let word: String
+
+  var body: some View {
+    ScrollViewReader { scroll in
       ScrollView {
-        Page(entry: entry, studying: true).padding(.horizontal, 34).padding(.vertical, 12)
+        ReferencePane(word: word, scroll: scroll).padding(.horizontal, 28).padding(.vertical, 16)
       }.frame(maxWidth: .infinity)
-      Divider()
-      ScrollViewReader { scroll in
-        ScrollView {
-          ReferencePane(word: entry.word, scroll: scroll).padding(.horizontal, 28).padding(
-            .vertical, 16)
-        }.frame(maxWidth: .infinity)
-      }
-    }.frame(maxWidth: 1360)
-  }
-  @ViewBuilder private var actions: some View {
-    if !store.revealed {
-      Button {
-        perform(.reveal)
-      } label: {
-        Text(ShortcutAction.reveal.title).font(.system(size: 17, weight: .semibold)).frame(
-          width: 214, height: 48)
-      }.buttonStyle(ActionStyle())
-    } else {
-      HStack(spacing: 12) {
-        ForEach([ShortcutAction.missed, .known], id: \.self) { action in
-          Button(action.title) { perform(action) }
-            .buttonStyle(RecallButtonStyle(remembered: action == .known))
-        }
-      }
     }
   }
 }

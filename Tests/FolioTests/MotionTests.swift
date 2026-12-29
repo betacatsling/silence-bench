@@ -4,10 +4,231 @@ import XCTest
 @testable import Folio
 
 final class MotionTests: XCTestCase {
+  @MainActor func testStudyCoverFitsTheButtonAndEndsAtTheWindowEdges() {
+    for sidebar: CGFloat? in [nil, 204, 222, 350] {
+      let rect = CGRect(x: 0, y: 0, width: 1150, height: 740)
+      var cover = StudyCover(sidebar: sidebar, progress: 0)
+      let start = cover.opening(in: rect)
+      if let sidebar {
+        XCTAssertEqual(start, CGRect(x: 14, y: 54, width: sidebar - 28, height: 36))
+      } else {
+        XCTAssertEqual(start.midX, rect.midX)
+        XCTAssertEqual(start.midY, rect.midY)
+      }
+      for step in [0.1, 0.6, 0.3, 0.75, 1.0] {
+        cover.progress = step
+        XCTAssertTrue(rect.contains(cover.opening(in: rect)))
+        XCTAssertTrue(cover.opening(in: rect).contains(start))
+      }
+      XCTAssertEqual(cover.opening(in: rect), rect)
+    }
+  }
+
+  func testStudyWordMeetsAtOneSizeEvenWhenTheRevealReverses() {
+    for step in Array(0...100) + Array((0...75).reversed()) + Array(0...100) {
+      let t = Double(step) / 100
+      let front = StudyMotion.scale(answer: false, visibility: 1 - t) * Headword.Size.study.rawValue
+      let back = StudyMotion.scale(answer: true, visibility: t) * Headword.Size.standard.rawValue
+      XCTAssertEqual(front, back, accuracy: 0.001)
+      XCTAssertEqual(front, 66 - 24 * t, accuracy: 0.001)
+      let visibility = Motion.progress(t, from: 0.38, to: 0.62)
+      XCTAssertEqual(visibility + Motion.progress(1 - t, from: 0.38, to: 0.62), 1, accuracy: 0.001)
+    }
+  }
+
+  func testSpringTracksIncludeTheTailAndRetargetFromTheVisibleScale() {
+    for curve in [Motion.disclosure, StudyMotion.reveal] {
+      XCTAssertEqual(curve.samples.first, 0)
+      XCTAssertEqual(curve.samples.last, 1)
+      XCTAssertGreaterThan(curve.duration, curve.response)
+      XCTAssertGreaterThanOrEqual(curve.samples.count - 1, Int(ceil(curve.duration * 120)))
+      for (a, b) in zip(curve.samples, curve.samples.dropFirst()) {
+        XCTAssertGreaterThan(b, a)
+      }
+    }
+    for hidden in [42.0 / 66, 66.0 / 42, 0.965] {
+      for t in StudyMotion.reveal.samples {
+        let scale = hidden + t * (1 - hidden)
+        XCTAssertEqual(StudyMotion.visibility(scale: scale, hiddenScale: hidden), t, accuracy: 1e-8)
+      }
+    }
+  }
+
+  @MainActor func testChangingWordMovesOnlyTheNewDocumentAndSkipsRepeatedUpdates() throws {
+    _ = NSApplication.shared
+    guard let screen = NSScreen.main else { throw XCTSkip("Requires a display") }
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 340, height: 400), styleMask: .borderless,
+      backing: .buffered, defer: false, screen: screen)
+    let root = PaneMotion<Color>.Root(content: .white, values: EnvironmentValues())
+    let host = PaneMotion<Color>.Host(content: root, reveal: false)
+    window.contentView = host
+    let layer = try XCTUnwrap(host.root.layer)
+    for inspector in [false, true] {
+      let word = WordEntrance(id: UUID(), word: "tide", inspector: inspector)
+      host.show(word, reduced: false)
+      let group = try XCTUnwrap(layer.animation(forKey: "bench.word") as? CAAnimationGroup)
+      XCTAssertEqual(group.duration, Motion.selection.duration)
+      XCTAssertEqual(group.preferredFrameRateRange.preferred, Float(screen.maximumFramesPerSecond))
+      let move = try XCTUnwrap(group.animations?.first as? CABasicAnimation)
+      XCTAssertEqual(
+        move.keyPath, inspector ? "transform.translation.y" : "transform.translation.x")
+      XCTAssertNil(host.layer?.animation(forKey: "bench.word"))
+      layer.removeAnimation(forKey: "bench.word")
+      host.show(word, reduced: false)
+      XCTAssertNil(
+        layer.animation(forKey: "bench.word"), "A note edit should not restart the entrance")
+    }
+    let next = WordEntrance(id: UUID(), word: "shore", inspector: true)
+    host.show(next, reduced: false)
+    host.show(next, reduced: true)
+    XCTAssertNil(layer.animation(forKey: "bench.word"))
+  }
+
+  @MainActor func testReversingAStudyTurnKeepsOnlyItsTwoCardsAndReleasesOnResize() throws {
+    _ = NSApplication.shared
+    guard let screen = NSScreen.main else { throw XCTSkip("Requires a display") }
+    let stage = StudyDeck.Stage<NSView>(frame: CGRect(x: 0, y: 0, width: 920, height: 500))
+    let first = NSView()
+    let second = NSView()
+    func display(_ view: NSView, reduced: Bool = false) {
+      stage.install(view, on: reduced ? nil : screen) { _, _, _ in true }
+    }
+    display(first)
+    display(second)
+    display(first)
+    XCTAssertTrue(stage.current === first)
+    XCTAssertTrue(stage.previous === second)
+    XCTAssertTrue(second.isAccessibilityHidden())
+    XCTAssertFalse(first.isAccessibilityHidden())
+    XCTAssertEqual(stage.subviews.count, 2)
+    stage.setFrameSize(CGSize(width: 1000, height: 600))
+    XCTAssertNil(stage.previous)
+    XCTAssertNil(second.superview)
+    XCTAssertEqual(first.frame, stage.bounds)
+    display(second)
+    display(second, reduced: true)
+    XCTAssertTrue(stage.current === second)
+    XCTAssertNil(stage.previous)
+    XCTAssertNil(first.superview)
+  }
+
+  func testPassageLinesArriveInOrderAndNeverOverlapTheOutgoingTranslation() {
+    for step in 0...100 {
+      let t = Double(step) / 100
+      var previous = 1.0
+      for line in 1...8 {
+        let opacity = PassageMotion.lowerOpacity(t, line: line)
+        XCTAssertLessThanOrEqual(opacity, previous)
+        XCTAssertEqual(opacity * PassageMotion.lowerOpacity(1 - t), 0)
+        if step == 100 { XCTAssertEqual(opacity, 1) }
+        previous = opacity
+      }
+    }
+  }
+
+  @MainActor func testStudyTitleReturnsToItsLiveScrollViewOnResizeAndReducedMotion() throws {
+    _ = NSApplication.shared
+    guard let screen = NSScreen.main else { throw XCTSkip("Requires a display") }
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = Store(folder: folder)
+    let entry = Entry(book: "Coast", data: ["word": "at the water's edge", "meaning": "岸边"])
+    try store.commit(Library(entries: [entry]))
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+      throw XCTSkip("Requires animated transitions")
+    }
+    func deck(_ reveal: Bool) -> some View {
+      StudyDeck(entry: entry, position: 0, revealed: reveal)
+        .environmentObject(store).environmentObject(store.settings)
+        .environmentObject(store.voicePlayer)
+    }
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 920, height: 480), styleMask: .borderless,
+      backing: .buffered, defer: false, screen: screen)
+    let view = NSHostingView(rootView: deck(false))
+    window.contentView = view
+    view.layoutSubtreeIfNeeded()
+    func stage(_ root: NSView) -> StudyDeck.Stage<StudyDeck.Card>? {
+      if let stage = root as? StudyDeck.Stage<StudyDeck.Card> { return stage }
+      return root.subviews.lazy.compactMap(stage).first
+    }
+    let card = try XCTUnwrap(stage(view)?.current)
+    let front = try XCTUnwrap(card.current?.title.slot)
+    XCTAssertTrue(front.label.superview === front)
+    view.rootView = deck(true)
+    view.layoutSubtreeIfNeeded()
+    let back = try XCTUnwrap(card.current?.title.slot)
+    XCTAssertTrue(back.label.superview === card.current)
+    XCTAssertNotNil(back.label.layer?.animation(forKey: StudyMotion.key))
+    window.setContentSize(CGSize(width: 1060, height: 540))
+    view.layoutSubtreeIfNeeded()
+    XCTAssertTrue(back.label.superview === back)
+    XCTAssertNil(card.previous)
+    view.rootView = deck(false)
+    view.layoutSubtreeIfNeeded()
+    card.install(try XCTUnwrap(card.current), on: nil) { _, _, _ in
+      XCTFail("Reduced motion must settle without a new reveal")
+      return false
+    }
+    view.layoutSubtreeIfNeeded()
+    let restored = try XCTUnwrap(card.current?.title.slot)
+    XCTAssertTrue(restored.label.superview === restored)
+    XCTAssertNil(restored.label.layer?.animation(forKey: StudyMotion.key))
+    XCTAssertNil(card.previous)
+  }
+
+  @MainActor func testLensReleasesFromItsDraggedWidthAndCancelsOnResize() throws {
+    _ = NSApplication.shared
+    guard NSScreen.main != nil else { throw XCTSkip("Requires a display") }
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 114, height: 34),
+      styleMask: .borderless, backing: .buffered, defer: false)
+    let surface = LiquidHighlight.Surface()
+    window.contentView = surface
+    surface.lens.bounds.size = CGSize(width: 54, height: 28)
+    func widths() throws -> [CGFloat] {
+      let animation = try XCTUnwrap(
+        surface.lens.animation(forKey: "bench.lens.width") as? CAKeyframeAnimation)
+      return try XCTUnwrap(animation.values as? [CGFloat])
+    }
+    surface.reshape(from: 54, travel: 54, motion: .selection, animated: true)
+    let stops = try widths()
+    XCTAssertEqual(stops.count, 3)
+    XCTAssertGreaterThan(stops[1], stops[0])
+    XCTAssertEqual(stops.last, 54)
+    surface.wasDragging = true
+    surface.reshape(from: 62, travel: 19, motion: .selection, animated: true)
+    XCTAssertEqual(try widths(), [62, 54])
+    XCTAssertEqual(surface.lens.animationKeys()?.count, 1)
+    surface.reshape(from: 54, travel: 0, motion: .selection, animated: false)
+    XCTAssertTrue((surface.lens.animationKeys() ?? []).isEmpty)
+  }
+
+  @MainActor func testMovingEdgeLosesItsShadowAtRestAndWhenMotionIsReduced() throws {
+    _ = NSApplication.shared
+    guard let screen = NSScreen.main else { throw XCTSkip("Requires a display") }
+    let layer = CALayer()
+    for motion in [Motion.sidebar, .pane, .pane] {
+      motion.liftEdge(layer, on: screen, animated: true)
+      let edge = try XCTUnwrap(layer.animation(forKey: "bench.edge") as? CAKeyframeAnimation)
+      XCTAssertEqual(edge.duration, motion.duration)
+      XCTAssertEqual(edge.keyPath, "shadowOpacity")
+      XCTAssertEqual(layer.shadowOpacity, 0)
+      XCTAssertEqual(layer.animationKeys()?.count, 1)
+    }
+    Motion.pane.liftEdge(layer, on: screen, animated: false)
+    XCTAssertTrue((layer.animationKeys() ?? []).isEmpty)
+  }
+
   func testReducedMotionBypassesEveryCustomTiming() {
-    for motion in [Motion.feedback, .selection, .sidebar, .pane] {
+    for motion in Motion.allCases {
       XCTAssertNil(motion.animation(reduced: true))
       XCTAssertNotNil(motion.animation(reduced: false))
+    }
+    for response in Motion.Response.allCases {
+      XCTAssertNil(response.animation(reduced: true))
+      XCTAssertNotNil(response.animation(reduced: false))
     }
     XCTAssertLessThan(Motion.feedback.duration, Motion.selection.duration)
     XCTAssertLessThan(Motion.selection.duration, Motion.pane.duration)
@@ -35,8 +256,7 @@ final class MotionTests: XCTestCase {
     _ = NSApplication.shared
     guard let screen = NSScreen.main else { throw XCTSkip("Requires a display") }
     let layer = CALayer()
-    motion.slide(
-      layer, from: 0, to: distance, on: screen, animated: true, stretch: motion == .selection)
+    motion.slide(layer, from: 0, to: distance, on: screen, animated: true)
     let key = try XCTUnwrap(layer.animationKeys()?.first)
     let group = try XCTUnwrap(layer.animation(forKey: key) as? CAAnimationGroup)
     XCTAssertEqual(group.fillMode, .backwards)
@@ -231,6 +451,37 @@ final class MotionTests: XCTestCase {
     XCTAssertTrue(values.customBackdrop === image)
     XCTAssertFalse((pane.layer?.animationKeys() ?? []).contains { $0.hasPrefix("bench.slide.") })
     XCTAssertEqual(values.backgroundStrength, 0.8)
+  }
+
+  @MainActor func testStudyCoverKeepsThenReleasesLibraryContentAndAcceptsReversal() throws {
+    _ = NSApplication.shared
+    guard NSScreen.main != nil else { throw XCTSkip("Requires a display") }
+    func panel(_ color: Color, _ phase: LibraryPhase) -> some View {
+      PaneMotion(reading: false, destination: 0) { color }.environment(\.libraryPhase, phase)
+    }
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 320, height: 240),
+      styleMask: .borderless, backing: .buffered, defer: false)
+    let view = NSHostingView(rootView: panel(.red, .visible))
+    window.contentView = view
+    func host(_ root: NSView) -> PaneMotion<Color>.Host? {
+      if let pane = root as? PaneMotion<Color>.Host { return pane }
+      return root.subviews.lazy.compactMap(host).first
+    }
+    view.layoutSubtreeIfNeeded()
+    let original = try XCTUnwrap(host(view))
+    func change(_ color: Color, _ phase: LibraryPhase, expected: Color) {
+      view.rootView = panel(color, phase)
+      view.layoutSubtreeIfNeeded()
+      XCTAssertTrue(host(view) === original)
+      XCTAssertEqual(original.root.rootView.content, expected)
+    }
+    change(.clear, .covering, expected: .red)
+    change(.blue, .visible, expected: .blue)
+    change(.clear, .covering, expected: .blue)
+    change(.clear, .covered, expected: .clear)
+    change(.red, .covered, expected: .clear)
+    change(.green, .visible, expected: .green)
   }
 
   func testSearchAndRowEdgesFollowSidebarThroughReversals() {

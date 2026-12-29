@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Reader<Words: View, Detail: View>: View {
   @Environment(\.benchAccent) private var accent: Color
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @EnvironmentObject private var store: Store
   @EnvironmentObject private var settings: AppSettings
   let article: ReadingArticle?
@@ -41,17 +42,21 @@ struct Reader<Words: View, Detail: View>: View {
     let mark = selected
     let selection = PassageSelection(
       reading: article != nil, entry: article == nil ? store.selection : mark?.entryID,
-      mark: mark?.id)
+      mark: mark?.id, notebookWord: store.notebookSelection)
     let previous = selection == passageChange?.to ? passageChange?.from : passageChange?.to
     let origin = displayed.flatMap { article in
       mark.map { PassageOrigin(article: article, mark: $0, previous: previous) }
     }
+    // During study keep only the already open article and its position.
+    // The vocabulary list and editable word page can both be released.
+    let showLibrary = !store.studying
     ReadingSplit(
-      reading: article != nil, inspecting: inspector && mark != nil, sidebarHidden: sidebarHidden
+      reading: article != nil, inspecting: inspector && mark != nil, sidebarHidden: sidebarHidden,
+      wordOrigin: previous?.reading
     ) {
-      if !store.studying { words }
+      if showLibrary { words }
     } detail: {
-      if !store.studying { detail.environment(\.passageOrigin, origin) }
+      if showLibrary { detail.environment(\.passageOrigin, origin) }
     } text: {
       if let displayed {
         VStack(spacing: 0) {
@@ -73,23 +78,28 @@ struct Reader<Words: View, Detail: View>: View {
         ).environment(\.passageOrigin, origin).id(mark.id)
       }
     }
+    .environment(\.changingWord, previous?.reading == selection.reading && previous != selection)
     .onChange(of: selection, initial: true) { old, new in passageChange = (old, new) }
     .overlay(alignment: .topLeading) {
-      if article != nil || showsTabs {
-        let left = inset + leading
-        PaneMotion(reading: false, destination: left) {
-          ReadingTabs(reading: article != nil) {
-            if let article {
-              store.showVocabulary(article, selected: selected?.entryID)
-            } else if let book = store.scope.book {
-              store.showReader(book)
+      ZStack {
+        if article != nil || showsTabs {
+          let left = inset + leading
+          PaneMotion(reading: false, destination: left) {
+            ReadingTabs(reading: article != nil) {
+              if let article {
+                store.showVocabulary(article, selected: selected?.entryID)
+              } else if let book = store.scope.book {
+                store.showReader(book)
+              }
             }
+            .disabled(article == nil && store.importingBook)
           }
-          .disabled(article == nil && store.importingBook)
+          .frame(width: ReadingTabs.width, height: ControlMetrics.barHeight)
+          .offset(x: left)
+          .transition(.opacity)
         }
-        .frame(width: ReadingTabs.width, height: ControlMetrics.barHeight)
-        .offset(x: left)
       }
+      .animation(Motion.feedback.animation(reduced: reduced), value: article != nil || showsTabs)
     }
     .ignoresSafeArea(.container, edges: .top)
     .onChange(of: article?.id, initial: true) { _, _ in focusArticle() }

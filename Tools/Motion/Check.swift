@@ -108,8 +108,8 @@ struct Check {
     if rows.contains(-1) || drift > 4 { issues.append("text reflow") }
   }
 
-  // Study answers and system settings replace content instantly. Check for
-  // blank frames and a return to the old content, not for a sliding transition.
+  // Study answers, word changes and settings all replace content. A
+  // transition may pass through intermediate states without flashing back.
   mutating func replacement() {
     let a = frames.first!
     let b = frames.last!
@@ -233,13 +233,24 @@ struct Check {
         article: true, shift: ((action == "closeInspector" ? w : readX) - a.divider) / 2,
         reverse: action == "reverseInspector")
       if frames.contains(where: { abs($0.tab - tabX) > 16 }) { issues.append("reading tab moved") }
-    case "all", "stars", "otherBook", "coast", "fold", "unfold", "chapter":
+    case "all", "stars", "otherBook", "coast", "fold", "unfold", "chapter", "selectWord":
       if action == "fold" || action == "unfold" {
         let expected = action == "unfold"
-        let changes = zip(frames, frames.dropFirst()).filter {
-          $0.chaptersVisible != $1.chaptersVisible
-        }.count
-        if b.chaptersVisible != expected || changes != 1 { issues.append("chapter disclosure") }
+        let direction = expected ? 1 : -1
+        var furthest = direction * a.nextBookY
+        var backtrack = 0
+        for frame in frames {
+          let y = direction * frame.nextBookY
+          furthest = max(furthest, y)
+          backtrack = max(backtrack, furthest - y)
+        }
+        let travel = direction * (b.nextBookY - a.nextBookY)
+        report.append("bookTravel=\(travel) backtrack=\(backtrack)")
+        if b.chaptersVisible != expected || a.chaptersVisible == expected
+          || travel < 48 || backtrack > 6 || frames.contains(where: { $0.nextBookY < 0 })
+        {
+          issues.append("chapter disclosure")
+        }
       } else {
         replacement()
       }
@@ -285,12 +296,12 @@ struct Check {
       }
       if (b.tab >= 0) != (action == "escape") { issues.append("search visibility") }
       if action != "search" { replacement() }
-    case "study", "reveal", "known", "forgot", "undo", "library":
+    case "study", "reveal", "conceal", "known", "forgot", "undo", "library":
       replacement()
       if action == "library" {
         if abs(b.divider - initial.divider) > 4 || b.tab < 0 { issues.append("did not return") }
       } else {
-        let front = ["study", "known", "forgot"].contains(action)
+        let front = ["study", "conceal", "known", "forgot"].contains(action)
         if !(front ? b.studyButton > 135 : (40...130).contains(b.studyButton)) {
           issues.append("wrong study buttons")
         }

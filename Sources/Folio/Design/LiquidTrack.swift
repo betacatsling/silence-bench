@@ -30,6 +30,7 @@ struct LiquidHighlight: NSViewRepresentable {
   let position: CGFloat
   var selected = false
   var dragging = false
+  var visible = true
 
   func makeNSView(context: Context) -> Surface { Surface() }
   func updateNSView(_ view: Surface, context: Context) {
@@ -45,6 +46,7 @@ struct LiquidHighlight: NSViewRepresentable {
     let lens = view.lens
     let motion = selected ? Motion.selection : .feedback
     let moved = view.center != center || view.width != track.width
+    let reduced = env.accessibilityReduceMotion
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     lens.backgroundColor = fill.resolve(in: env).cgColor
@@ -58,18 +60,29 @@ struct LiquidHighlight: NSViewRepresentable {
         CGColor(gray: 1, alpha: 0), CGColor(gray: 1, alpha: 0.1),
       ]
     let height = ControlMetrics.height - 6
-    lens.bounds.size = CGSize(width: edges.upperBound - edges.lowerBound, height: height)
+    let width = edges.upperBound - edges.lowerBound
+    let previousWidth = lens.presentation()?.bounds.width ?? lens.bounds.width
+    lens.bounds.size = CGSize(width: width, height: height)
     lens.cornerRadius = height / 2
     lens.position = CGPoint(x: center, y: height / 2)
-    if moved || env.accessibilityReduceMotion || dragging {
-      let animate = !dragging && !env.accessibilityReduceMotion && view.width == track.width
+    if view.visible != visible || reduced {
+      Motion.feedback.fade(
+        lens, from: view.visible == true ? 1 : 0, to: visible ? 1 : 0,
+        on: view.window?.screen, animated: view.visible != nil && !reduced)
+    }
+    if moved || reduced || dragging || view.wasDragging || view.visible != visible {
+      let animate = !dragging && !reduced && view.width == track.width && view.visible == true
+        && visible
+      let start = view.center ?? center
       motion.slide(
-        lens, from: view.center ?? center, to: center, on: view.window?.screen,
-        animated: animate, stretch: !view.wasDragging)
+        lens, from: start, to: center, on: view.window?.screen, animated: animate)
+      view.reshape(
+        from: previousWidth, travel: abs(center - start), motion: motion, animated: animate)
     }
     view.width = track.width
     view.center = center
     view.wasDragging = dragging
+    view.visible = visible
     CATransaction.commit()
   }
 
@@ -82,6 +95,30 @@ struct LiquidHighlight: NSViewRepresentable {
     var width: CGFloat?
     var center: CGFloat?
     var wasDragging = false
+    var visible: Bool?
+
+    // Displacements can add, widths cannot. Replace only the width animation
+    // on reversal. Animate bounds so the rounded end caps stay circular.
+    func reshape(from start: CGFloat, travel: CGFloat, motion: Motion, animated: Bool) {
+      let key = "bench.lens.width"
+      let end = lens.bounds.width
+      guard animated, let screen = window?.screen, start > 0, end > 0 else {
+        lens.removeAnimation(forKey: key)
+        return
+      }
+      let width = CAKeyframeAnimation(keyPath: "bounds.size.width")
+      if wasDragging {
+        // The pointer already stretched the highlight. Release from that width.
+        width.values = [start, end]
+      } else {
+        let crest = end + min(travel, end) * 0.18
+        width.values = [start, max(start, crest), end]
+        width.keyTimes = [0, 0.44, 1]
+      }
+      width.fillMode = .backwards
+      motion.configure(width, on: screen, interrupted: lens.animation(forKey: key) != nil)
+      lens.add(width, forKey: key)
+    }
     override init(frame frameRect: NSRect) {
       super.init(frame: frameRect)
       wantsLayer = true

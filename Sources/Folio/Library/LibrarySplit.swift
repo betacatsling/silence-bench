@@ -9,9 +9,10 @@ extension FocusedValues {
 struct LibrarySplit<Sidebar: View, Detail: View>: View {
   @Environment(\.fullWindowIllustration) private var fullWindowIllustration
   @Binding var hidden: Bool
+  @Binding var width: CGFloat
+  let active: Bool
   @ViewBuilder let sidebar: Sidebar
   @ViewBuilder let detail: Detail
-  @LocalState private var width: CGFloat = 222
 
   // Dragging the divider can also collapse the native column.
   @LocalState private var columns = NavigationSplitViewVisibility.all
@@ -63,6 +64,6 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
         .padding(.leading, ControlMetrics.windowInset)
         .frame(height: ControlMetrics.barHeight)
     }
-    .focusedSceneValue(\.librarySidebarHidden, $hidden)
+    .focusedSceneValue(\.librarySidebarHidden, active ? $hidden : nil)
   }
 }

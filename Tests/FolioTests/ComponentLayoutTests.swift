@@ -24,6 +24,15 @@ final class ComponentLayoutTests: XCTestCase {
     }
   }
 
+  @MainActor func testSinglePassageKeepsItsSizeWithoutAStandbyCopy() {
+    for progress: CGFloat in [0, 0.5, 1] {
+      let size = measure(PassageLayout(progress: progress) {
+        Color.clear.frame(width: 331, height: 72)
+      })
+      XCTAssertEqual(size, CGSize(width: 331, height: 72))
+    }
+  }
+
   @MainActor func testPassageInterpolatesMeasuredLineLayoutsInBothDirections() {
     let sentence = "At low **tide** we walked out to the lighthouse."
     func size(_ progress: CGFloat) -> CGSize {
@@ -131,7 +140,8 @@ final class ComponentLayoutTests: XCTestCase {
       contentRect: CGRect(x: 0, y: 0, width: 246, height: 570), styleMask: .borderless,
       backing: .buffered, defer: false)
     let view = NSHostingView(
-      rootView: VocabularyList().environmentObject(store).environmentObject(store.settings))
+      rootView: VocabularyList(entries: store.visible)
+        .environmentObject(store).environmentObject(store.settings))
     window.contentView = view
     view.layoutSubtreeIfNeeded()
 

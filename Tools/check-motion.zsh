@@ -6,6 +6,13 @@ if [[ -n "$input" && "$input" != --* ]]; then input=${input:a}; fi
 cd "${0:a:h}/.."
 mkdir -p .build Preview
 compiler=(swiftc -target arm64-apple-macosx15.0 -O -parse-as-library)
+if [[ "$input" == --measure ]]; then
+  "$compiler[@]" -D MOTION_TIMING Tools/Motion/{Record,Timing}.swift -o .build/motion-timing
+  ./build.sh release
+  out=$(mktemp -d "$PWD/Preview/Timing.XXXXXXXX")
+  echo "Motion measurements: $out"
+  exec Tools/Motion/run.zsh "$out" 1150 740 "${2:-0}" light classic --measure
+fi
 "$compiler[@]" Tools/MotionCheck.swift Tools/Motion/{Check,Sample}.swift -o .build/check-motion
 if [[ -d "$input" ]]; then
   movies=("$input"/**/{main,settings}.mp4(N))

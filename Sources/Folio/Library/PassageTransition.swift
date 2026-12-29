@@ -61,7 +61,11 @@ struct PassageTransition<Content: View>: View {
       : Motion.selection.animation(reduced: reduceMotion)
     PassageLayout(progress: showingSecond ? 1 : 0) {
       layer(pair.first, width: width, visible: !showingSecond)
-      layer(pair.second, width: width, visible: showingSecond)
+      // A fresh word usually has a single layout. Build the outgoing and
+      // incoming pair only when a real rewrap or a mode change occurs.
+      if pair.first != pair.second || showingSecond {
+        layer(pair.second, width: width, visible: showingSecond)
+      }
     }
     .frame(width: width, alignment: .topLeading)
     .padding(.horizontal, 16)
@@ -119,6 +123,8 @@ struct PassageLayout: Layout {
   }
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    if subviews.count == 1 || progress == 0 { return subviews[0].sizeThatFits(.unspecified) }
+    if progress == 1 { return subviews[1].sizeThatFits(.unspecified) }
     let start = subviews[0].sizeThatFits(.unspecified)
     let end = subviews[1].sizeThatFits(.unspecified)
     return CGSize(
@@ -141,8 +147,9 @@ struct PassageMotion {
 
   // Below the first baseline the two layouts can show entirely different
   // words. Only the dominant layout draws there, in either direction.
-  static func lowerOpacity(_ visibility: Double) -> Double {
-    min(1, max(0, (visibility - 0.5) * 3))
+  static func lowerOpacity(_ visibility: Double, line: Int = 1) -> Double {
+    let delay = Double(min(3, max(0, line - 1))) * 0.045
+    return Motion.progress(visibility, from: 0.5 + delay, to: 0.86 + delay)
   }
 }
 
@@ -156,8 +163,8 @@ struct PassageCaption: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    content.opacity(PassageMotion.lowerOpacity(visibility))
-      .offset(y: (1 - visibility) * 12)
+    let t = PassageMotion.lowerOpacity(visibility, line: 3)
+    content.opacity(t).offset(y: (1 - t) * 7)
   }
 }
 
@@ -175,8 +182,9 @@ struct PassageLines: TextRenderer {
     for (index, line) in layout.enumerated() {
       var ink = context
       if index > 0 {
-        ink.opacity *= PassageMotion.lowerOpacity(visibility)
-        ink.translateBy(x: 0, y: (1 - visibility) * 10)
+        let t = PassageMotion.lowerOpacity(visibility, line: index)
+        ink.opacity *= t
+        ink.translateBy(x: 0, y: (1 - t) * 6)
       }
       ink.draw(line)
     }

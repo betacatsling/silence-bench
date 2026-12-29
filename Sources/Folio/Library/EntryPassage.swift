@@ -4,6 +4,7 @@ struct PassageSelection: Equatable {
   let reading: Bool
   let entry: UUID?
   let mark: UUID?
+  var notebookWord: String?
 }
 
 struct PassageOrigin {

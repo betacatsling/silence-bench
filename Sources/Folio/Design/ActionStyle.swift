@@ -13,6 +13,8 @@ struct ActionStyle: ButtonStyle {
       .contentShape(Capsule())
       .controlSurface(prominent ? .primary : .neutral)
       .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.84 : 1)
+      .pressResponse(configuration.isPressed, scale: compact ? 0.96 : 0.975)
+      .contentShape(Capsule())
   }
 }
 

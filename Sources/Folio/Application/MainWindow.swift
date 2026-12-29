@@ -2,33 +2,59 @@ import SwiftUI
 
 struct MainWindow: View {
   @EnvironmentObject private var store: Store
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @LocalState private var searching = false
   @LocalState private var sidebarHidden = false
+  @LocalState private var sidebarWidth: CGFloat = 222
+  @LocalState private var coveredRun: UUID?
   @LocalState private var disclosure = SidebarDisclosure()
 
   var body: some View {
     let tabs = !searching && store.hasReadingSource
-    Group {
-      if store.isShowingStudy {
-        Session().id(store.runID)
-      } else {
-        LibrarySplit(hidden: $sidebarHidden) {
-          LibrarySidebar(disclosure: $disclosure, searching: searching)
-        } detail: {
-          Reader(
-            article: store.reading.flatMap { store.article($0.articleID) },
-            sidebarHidden: sidebarHidden, showsTabs: tabs
-          ) {
-            VStack(spacing: 0) {
-              ListHeading(showsTabs: tabs, searching: $searching)
-              if store.scope == .notebook { NotebookList() } else { VocabularyList() }
+    let studying = store.isShowingStudy
+    let run = studying ? store.runID : nil
+    let phase: LibraryPhase =
+      if !studying { .visible } else if reduced || run == coveredRun { .covered } else { .covering }
+    ZStack {
+      // Keep the split in place. Reader releases the covered documents once
+      // the incoming paper has finished using their last rendered frames.
+      LibrarySplit(hidden: $sidebarHidden, width: $sidebarWidth, active: !studying) {
+        LibrarySidebar(disclosure: $disclosure, searching: searching)
+      } detail: {
+        Reader(
+          article: store.reading.flatMap { store.article($0.articleID) },
+          sidebarHidden: sidebarHidden, showsTabs: tabs
+        ) {
+          VStack(spacing: 0) {
+            ListHeading(showsTabs: tabs, searching: $searching)
+            if store.scope == .notebook {
+              NotebookList()
+            } else {
+              VocabularyList(entries: store.visible)
             }
-          } detail: {
-            LibraryDetail()
           }
+        } detail: {
+          LibraryDetail()
         }
       }
+      .environment(\.libraryPhase, phase)
+      .transaction { $0.animation = nil }
+      .allowsHitTesting(!studying)
+      .accessibilityHidden(studying)
+      StudySurface(
+        session: studying
+          ? store.current.map {
+            Session(entry: $0, position: store.position, revealed: store.revealed)
+          }
+          : nil,
+        run: run, sidebar: sidebarHidden ? nil : sidebarWidth
+      ) { id in
+        if store.isShowingStudy, store.runID == id { coveredRun = id }
+      }
+      .allowsHitTesting(studying)
+      .accessibilityHidden(!studying)
     }
+    .onChange(of: studying) { if !studying { coveredRun = nil } }
     .navigationTitle(appDisplayName)
     .onChange(of: store.scope, initial: true) { previous, current in
       disclosure.update(from: previous, to: current)

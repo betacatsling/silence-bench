@@ -43,13 +43,17 @@ struct TextColumn<Content: View>: View {
   @Environment(\.textColumnWidth) private var measure
   @Environment(\.readingColumn) private var reading
   @Environment(\.wordTextPosition) private var word
+  var entrance: WordEntrance?
   @ViewBuilder let content: Content
 
   var body: some View {
     GeometryReader { geo in
       let width = min(measure ?? geo.size.width, geo.size.width)
       let left = ((geo.size.width - width) / 2).rounded(.down)
-      PaneMotion(reading: reading, destination: word?.destination ?? left, initial: word?.initial) {
+      PaneMotion(
+        reading: reading, destination: word?.destination ?? left, initial: word?.initial,
+        entrance: entrance
+      ) {
         content.environment(\.textColumnWidth, width)
           .frame(width: geo.size.width, height: geo.size.height)
       }

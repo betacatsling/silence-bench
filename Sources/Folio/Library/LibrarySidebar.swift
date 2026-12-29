@@ -28,6 +28,8 @@ struct SidebarDisclosure {
 }
 
 struct LibrarySidebar: View {
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @Environment(\.sidebarInset) private var inset
   @Environment(\.bookTint) private var bookTint
   @Environment(\.benchTheme) private var theme
   @Environment(\.colorScheme) private var scheme
@@ -37,19 +39,25 @@ struct LibrarySidebar: View {
   @EnvironmentObject private var store: Store
 
   var body: some View {
+    // The library recedes a fraction of the distance travelled by the page.
+    let x = inset == 0 ? -42.0 : 0
     PaneMotion(reading: false, destination: 0, fadesSidebar: true) {
       VStack(spacing: 0) {
         ControlBar(avoidsWindowButtons: true) { Spacer(minLength: 0) }
         StudyButton(store: store) { title in
           Label(title, systemImage: "play.fill")
-            .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
+            .font(.headline).frame(maxWidth: .infinity, minHeight: StudyCover.height)
         }
         .buttonStyle(ActionStyle())
-        .padding(.horizontal, 14).padding(.bottom, 10)
+        .padding(.horizontal, StudyCover.inset).padding(.bottom, 10)
 
         // Only the middle list scrolls. Clip it so it cannot draw over the controls in full screen.
-        sources.frame(maxHeight: .infinity).clipped()
-        sidebarTools
+        VStack(spacing: 0) {
+          sources.frame(maxHeight: .infinity).clipped()
+          sidebarTools
+        }
+        .offset(x: x)
+        .animation(Motion.sidebar.animation(reduced: reduced), value: inset == 0)
       }
     }
     .background {
@@ -107,6 +115,7 @@ struct LibrarySidebar: View {
         }
       }
     }.listStyle(.sidebar)
+      .animation(Motion.Response.disclosure.animation(reduced: reduced), value: disclosure.expandedBook)
   }
 
   private func row(_ scope: Scope, _ symbol: String, _ color: Color) -> some View {
@@ -191,6 +200,7 @@ private struct SidebarToolLabelStyle: LabelStyle {
 
 private struct SidebarBookRow: View {
   @Environment(\.bookTint) private var bookTint
+  @Environment(\.accessibilityReduceMotion) private var reduced
   let book: String
   let count: Int
   let hasGroups: Bool
@@ -233,8 +243,10 @@ private struct SidebarBookRow: View {
     HStack(spacing: 5) {
       Text(count, format: .number).font(.caption).monospacedDigit()
       if hasGroups {
-        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+        Image(systemName: "chevron.right")
           .font(.system(size: 10, weight: .semibold)).frame(width: 12, height: 22)
+          .rotationEffect(.degrees(expanded ? 90 : 0))
+          .animation(Motion.Response.disclosure.animation(reduced: reduced), value: expanded)
       }
     }.foregroundStyle(.secondary).contentShape(Rectangle())
   }

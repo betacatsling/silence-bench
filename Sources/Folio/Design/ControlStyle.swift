@@ -55,16 +55,19 @@ extension EnvironmentValues {
 struct ToolActionStyle: ButtonStyle {
   @Environment(\.inToolGroup) private var grouped
   @Environment(\.isEnabled) private var enabled
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @LocalState private var hovering = false
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
+      .pressResponse(configuration.isPressed, scale: grouped ? 0.90 : 0.96)
       .contentShape(Capsule())
       .background(
         Color.primary.opacity(
           configuration.isPressed ? 0.13 : hovering && enabled && !grouped ? 0.07 : 0),
         in: Capsule()
       )
+      .animation(Motion.feedback.animation(reduced: reduced), value: hovering)
       .opacity(enabled ? 1 : 0.55)
       .onHover { if !grouped { hovering = $0 } }
   }
@@ -72,7 +75,8 @@ struct ToolActionStyle: ButtonStyle {
 
 struct ToolGroup<Content: View>: View {
   @ViewBuilder let content: Content
-  @LocalState private var hover: CGFloat?
+  @LocalState private var hover: CGFloat = 0
+  @LocalState private var inside = false
   @LocalState private var width: CGFloat = 0
 
   var body: some View {
@@ -89,10 +93,8 @@ struct ToolGroup<Content: View>: View {
         width = $0
       }
       .background(alignment: .leading) {
-        if let hover {
-          LiquidHighlight(track: track, position: hover)
-            .allowsHitTesting(false).accessibilityHidden(true)
-        }
+        LiquidHighlight(track: track, position: hover, visible: inside)
+          .allowsHitTesting(false).accessibilityHidden(true)
       }
       .contentShape(Capsule())
       .controlSurface()
@@ -101,13 +103,15 @@ struct ToolGroup<Content: View>: View {
         case .active(let point):
           let next = track.position(at: point.x).rounded()
           if next != hover { hover = next }
-        case .ended: hover = nil
+          if !inside { inside = true }
+        case .ended: inside = false
         }
       }
   }
 }
 
 struct IconAction: View {
+  @Environment(\.accessibilityReduceMotion) private var reduced
   let symbol: String
   let title: String
   let action: () -> Void
@@ -115,6 +119,8 @@ struct IconAction: View {
   var body: some View {
     Button(action: action) {
       Image(systemName: symbol).controlIcon()
+        .contentTransition(reduced ? .identity : .symbolEffect(.replace))
+        .animation(Motion.selection.animation(reduced: reduced), value: symbol)
     }.buttonStyle(ToolActionStyle()).help(title).accessibilityLabel(title)
   }
 }
