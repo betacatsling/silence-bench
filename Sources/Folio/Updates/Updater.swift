@@ -141,7 +141,8 @@ extension UpdateController: SPUUpdaterDelegate {
 
 extension Store {
   var canRestart: Bool {
-    !indexing && !importingBook && !studying && panel == nil && pendingRemoval == nil
+    newWordDraft == nil && wordEdits.isEmpty && !indexing && !importingBook && !studying
+      && panel == nil && pendingRemoval == nil
       && error == nil && NSApp?.modalWindow == nil
       && NSApp?.windows.contains { $0.attachedSheet != nil } != true
   }

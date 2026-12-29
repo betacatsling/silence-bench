@@ -80,9 +80,10 @@ final class LibraryRepository {
     reading = ReadingIndex(library.reading, vocabularyBooks: index.books)
   }
 
-  func put(_ entry: Entry) throws -> Change {
+  func put(_ entry: Entry, notebookChanges: [NotebookWord] = []) throws -> Change {
     guard let position = index[entry.id] else {
-      try connection.get().insert(entry)
+      try connection.get().writeEntry(entry, inserting: true, notebookChanges: notebookChanges)
+      for item in notebookChanges { library.apply(item) }
       appendCommitted(entry)
       return .structure
     }
@@ -91,10 +92,12 @@ final class LibraryRepository {
       var next = library
       if old.book != entry.book { next.detachMarks(for: old) }
       next.entries[position] = entry
+      for item in notebookChanges { next.apply(item) }
       try replace(with: next)
       return .structure
     }
-    try connection.get().update(entry)
+    try connection.get().writeEntry(entry, inserting: false, notebookChanges: notebookChanges)
+    for item in notebookChanges { library.apply(item) }
     now = Date()
     index.update(at: position, from: old, to: entry, now: now)
     library.entries[position] = entry
@@ -113,8 +116,7 @@ final class LibraryRepository {
 
   func save(_ item: NotebookWord) throws {
     try connection.get().setRating(item.word, stars: item.stars, excerpts: item.excerpts)
-    if library.notebook == nil { library.notebook = [:] }
-    library.notebook?[item.id] = item.stars == 0 ? nil : item
+    library.apply(item)
   }
 
   func addArticles(_ incoming: [ReadingArticle]) throws {
@@ -138,5 +140,12 @@ final class LibraryRepository {
     library.articles?[position] = article
     reading.replaceMarks(from: old, with: article)
     if let card { appendCommitted(card) }
+  }
+}
+
+private extension Library {
+  mutating func apply(_ item: NotebookWord) {
+    if notebook == nil { notebook = [:] }
+    notebook?[item.id] = item.stars == 0 ? nil : item
   }
 }

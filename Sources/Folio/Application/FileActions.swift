@@ -82,11 +82,6 @@ extension Store {
       } catch { self.error = error.localizedDescription }
     }
   }
-  func new(_ word: String = "") {
-    var e = Entry(book: scope.book ?? "我的生词", data: ["word": word])
-    if case .group(_, let g) = scope { e[.group] = g }
-    panel = .create(e)
-  }
   @objc func collect(
     _ board: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>
   ) {
@@ -100,6 +95,11 @@ extension Store {
     }
     NSApp.activate(ignoringOtherApps: true)
     NSApp.windows.first(where: { $0.canBecomeMain })?.makeKeyAndOrderFront(nil)
-    panel = .create(Entry(book: "我的生词", data: ["word": s]))
+    if let draft = newWordDraft, !draft.entry.word.clean.isEmpty {
+      error.pointee = L("请先保存或取消正在编辑的新词。", "Save or cancel the current draft first.") as NSString
+      return
+    }
+    new(s)
+    newWordDraft?.entry[.word] = s
   }
 }

@@ -8,7 +8,6 @@ struct WindowDialogs: ViewModifier {
       .sheet(item: $store.panel) { panel in
         switch panel {
         case .rename(let book): RenameBook(book: book)
-        case .create(let entry): NewWord(entry: entry)
         case .load(let data): ImportView(data: data)
         case .catalog: Catalog()
         }

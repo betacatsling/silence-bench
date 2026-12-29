@@ -114,6 +114,19 @@ final class LibraryDatabase {
     return library
   }
 
+  func writeEntry(_ entry: Entry, inserting: Bool, notebookChanges: [NotebookWord]) throws {
+    func writeCard() throws {
+      if inserting { try insert(entry) } else { try update(entry) }
+    }
+    if notebookChanges.isEmpty { return try writeCard() }
+    try transaction {
+      try writeCard()
+      for item in notebookChanges {
+        try setRating(item.word, stars: item.stars, excerpts: item.excerpts)
+      }
+    }
+  }
+
   func insert(_ entry: Entry) throws {
     try statement("INSERT INTO entries VALUES(?1, ?2)") {
       try write($0, key: entry.id.uuidString, value: entry)

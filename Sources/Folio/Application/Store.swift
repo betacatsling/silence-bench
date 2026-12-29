@@ -33,6 +33,9 @@ final class Store: NSObject, ObservableObject {
     }
   }
 
+  @Published var newWordDraft: WordDraft?
+  @Published var showingNewWord = false
+  @Published var wordEdits: [UUID: WordDraft] = [:]
   @Published var panel: Panel?
   @Published var error: String?
   @Published var pendingRemoval: Removal?
@@ -88,10 +91,11 @@ final class Store: NSObject, ObservableObject {
     }
   }
   var notebookSelection: String? {
-    get { browser.notebookSelection }
+    get { showingNewWord && scope == .notebook ? nil : browser.notebookSelection }
     set {
       guard scope == .notebook, reading == nil, notebookSelection != newValue else { return }
       if let id = newValue, !marked.contains(where: { $0.id == id }) { return }
+      showingNewWord = false
       browser.notebookSelection = newValue
     }
   }
@@ -263,11 +267,16 @@ final class Store: NSObject, ObservableObject {
 
   func commit(_ next: Library, renamed: Scope? = nil) throws {
     try repository.replace(with: next)
+    wordEdits = wordEdits.filter { entry($0.key) != nil }
     reconcile(renamed: renamed)
   }
 
   func put(_ entry: Entry) throws {
-    switch try repository.put(entry) {
+    try put(entry, notebookChanges: [])
+  }
+
+  func put(_ entry: Entry, notebookChanges: [NotebookWord]) throws {
+    switch try repository.put(entry, notebookChanges: notebookChanges) {
     case .structure: reconcile()
     case .entry:
       if studying { objectWillChange.send() } else { refreshBrowser() }
