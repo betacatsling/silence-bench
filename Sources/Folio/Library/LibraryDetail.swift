@@ -4,9 +4,13 @@ struct LibraryDetail: View {
   @EnvironmentObject private var store: Store
 
   var body: some View {
-    VStack(spacing: 0) {
-      DetailControls()
-      detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+    if let draft = store.activeWordDraft {
+      WordEditor(draft: draft).id(draft.entry.id)
+    } else {
+      VStack(spacing: 0) {
+        DetailControls()
+        detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
     }
   }
 

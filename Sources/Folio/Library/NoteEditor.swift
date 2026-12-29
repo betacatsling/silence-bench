@@ -1,14 +1,12 @@
 import SwiftUI
 
 struct NoteSection: View {
-  @Environment(\.benchAccent) private var accent: Color
   @EnvironmentObject private var store: Store
   let entry: Entry
   @LocalState private var draft: String
   @LocalState private var saved: String
   @LocalState private var error = ""
-  @LocalState private var outsideClick: Any?
-  @FocusState private var editing: Bool
+  @LocalState private var editing = false
 
   init(entry: Entry) {
     self.entry = entry
@@ -27,6 +25,47 @@ struct NoteSection: View {
       self.error = error.localizedDescription
     }
   }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      InlineNote(
+        title: L("笔记", "Notes"), identifier: "folio.note", text: $draft,
+        retry: !error.isEmpty, finish: save, focusChanged: { editing = $0 })
+      if !error.isEmpty { Text(error).font(.callout).foregroundStyle(.red) }
+    }
+    .onChange(of: entry[.note]) { _, value in
+      guard !editing, draft == saved else { return }
+      draft = value
+      saved = value
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)
+    ) { _ in
+      if editing { save() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) {
+      _ in
+      save()
+    }
+    .onDisappear {
+      save()
+    }
+  }
+}
+
+/// Preserve the paragraph height and the native editor's selection/undo stack.
+/// A filled note requires a double click so browsing cannot accidentally edit it.
+struct InlineNote: View {
+  @Environment(\.benchAccent) private var accent
+  @EnvironmentObject private var store: Store
+  let title: String
+  let identifier: String
+  @Binding var text: String
+  var retry = false
+  var finish: () -> Void = {}
+  var focusChanged: (Bool) -> Void = { _ in }
+  @LocalState private var outsideClick: Any?
+  @FocusState private var editing: Bool
 
   // macOS leaves the insertion point active when clicking non-focusable text or empty space.
   private func observeClicks(_ active: Bool) {
@@ -51,14 +90,14 @@ struct NoteSection: View {
         Button {
           editing = true
         } label: {
-          Label(L("笔记", "Notes"), systemImage: "note.text")
+          Label(title, systemImage: "note.text")
             .foregroundStyle(editing ? accent : Color.secondary)
         }.buttonStyle(.plain)
         Spacer()
-        if editing || !error.isEmpty {
+        if editing || retry {
           Button(L("完成", "Done")) {
             editing = false
-            save()
+            finish()
           }.buttonStyle(.plain).foregroundStyle(accent).keyboardShortcut("s")
         }
       }.font(.callout.weight(.semibold))
@@ -66,49 +105,41 @@ struct NoteSection: View {
       // The same native text view handles reading and writing. Let the page scroll
       // and size the paragraph from its contents, including a final empty line.
       ZStack(alignment: .topLeading) {
-        Text(verbatim: draft + "\u{200B}")
+        Text(verbatim: text + "\u{200B}")
           .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
           .hidden().accessibilityHidden(true)
-        if draft.isEmpty && !editing {
+        if text.isEmpty && !editing {
           Text(L("添加笔记…", "Add a note…")).foregroundStyle(.tertiary)
             .allowsHitTesting(false).accessibilityHidden(true)
         }
       }
       .overlay {
-        TextEditor(text: $draft)
+        TextEditor(text: $text)
           .scrollContentBackground(.hidden).scrollDisabled(true)
           .padding(.horizontal, -5)
           .focused($editing).onExitCommand { editing = false }
-          .accessibilityLabel(L("笔记", "Notes")).accessibilityIdentifier("folio.note")
+          .accessibilityLabel(title).accessibilityIdentifier(identifier)
+          .allowsHitTesting(editing)
+      }
+      .overlay {
+        if !editing {
+          Color.clear.contentShape(Rectangle())
+            .onTapGesture(count: text.isEmpty ? 1 : 2) { editing = true }
+            .help(text.isEmpty ? L("添加笔记", "Add a note") : L("双击编辑笔记", "Double-click to edit"))
+        }
       }
       .font(.system(size: 15)).lineSpacing(5)
-      if !error.isEmpty { Text(error).font(.callout).foregroundStyle(.red) }
-    }
-    .onChange(of: entry[.note]) { _, value in
-      guard !editing, draft == saved else { return }
-      draft = value
-      saved = value
+
     }
     .onChange(of: store.reading?.articleID) { _, _ in
       if editing { editing = false }
     }
     .onChange(of: editing) {
       observeClicks(editing)
-      if !editing { save() }
+      focusChanged(editing)
+      if !editing { finish() }
     }
-    .onReceive(
-      NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)
-    ) { _ in
-      if editing { save() }
-    }
-    .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) {
-      _ in
-      save()
-    }
-    .onDisappear {
-      observeClicks(false)
-      save()
-    }
+    .onDisappear { observeClicks(false) }
   }
 }

@@ -22,13 +22,11 @@ extension BookCounts {
 
 enum Panel: Identifiable {
   case rename(String)
-  case create(Entry)
   case load(SheetData)
   case catalog
   var id: String {
     switch self {
     case .rename: "rename"
-    case .create: "create"
     case .load: "load"
     case .catalog: "catalog"
     }
@@ -41,7 +39,7 @@ extension EntryField {
 
 extension Store {
   var selectedWord: String? {
-    if reading != nil { return nil }
+    if reading != nil || activeWordDraft != nil { return nil }
     if scope == .notebook {
       return notebookSelection.flatMap { library.notebook?[$0]?.word }
     }

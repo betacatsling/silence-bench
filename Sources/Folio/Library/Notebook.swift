@@ -61,6 +61,7 @@ struct PersonalStars: View {
 }
 
 struct NotebookList: View {
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @EnvironmentObject private var store: Store
   var body: some View {
     VStack(spacing: 0) {
@@ -69,25 +70,33 @@ struct NotebookList: View {
         ForEach((1...5).reversed(), id: \.self) { n in Text(L("\(n) 星", "\(n) stars")).tag(n) }
       }.labelsHidden().padding(.horizontal, 10).padding(.bottom, 8).accessibilityLabel(
         L("星级筛选", "Filter by rating"))
-      List(store.marked, selection: $store.notebookSelection) { item in
-        WordListRow(word: item.word, selected: store.notebookSelection == item.id, lines: 2) {
-          EmptyView()
-        } subtitle: {
-          HStack(spacing: 2) {
-            ForEach(0..<item.stars, id: \.self) { _ in Image(systemName: "star.fill") }
-          }.font(.system(size: 11)).foregroundStyle(.orange).accessibilityLabel(
-            L("\(item.stars) 星", "\(item.stars) stars"))
-        }.tag(item.id)
-          .prefetchDictionary(item.word)
-          .contextMenu {
-            ForEach((1...5).reversed(), id: \.self) { n in
-              Button(L("标为\(n)星", "Rate \(n) out of 5")) { store.mark(item.word, n) }
+      if let draft = store.newWordDraft {
+        WordDraftRow(draft: draft).transition(.move(edge: .top).combined(with: .opacity))
+      }
+      ScrollViewReader { proxy in
+        List(store.marked, selection: $store.notebookSelection) { item in
+          WordListRow(word: item.word, selected: store.notebookSelection == item.id, lines: 2) {
+            EmptyView()
+          } subtitle: {
+            HStack(spacing: 2) {
+              ForEach(0..<item.stars, id: \.self) { _ in Image(systemName: "star.fill") }
+            }.font(.system(size: 11)).foregroundStyle(.orange).accessibilityLabel(
+              L("\(item.stars) 星", "\(item.stars) stars"))
+          }.tag(item.id)
+            .prefetchDictionary(item.word)
+            .contextMenu {
+              ForEach((1...5).reversed(), id: \.self) { n in
+                Button(L("标为\(n)星", "Rate \(n) out of 5")) { store.mark(item.word, n) }
+              }
+              Divider()
+              Button(L("移出单词本", "Remove from Notebook")) { store.mark(item.word, 0) }
             }
-            Divider()
-            Button(L("移出单词本", "Remove from Notebook")) { store.mark(item.word, 0) }
+        }.listStyle(.inset).scrollContentBackground(.hidden)
+          .onChange(of: store.notebookSelection) { _, key in
+            if let key { proxy.scrollTo(key) }
           }
-      }.listStyle(.inset).scrollContentBackground(.hidden)
-    }
+      }
+    }.animation(Motion.selection.animation(reduced: reduced), value: store.newWordDraft == nil)
   }
 }
 
