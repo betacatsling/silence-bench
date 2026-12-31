@@ -29,7 +29,6 @@ private struct FolioWindows: Scene {
           NSApp.servicesProvider = store
           updates.start(store)
         }
-        .background(WindowAppearance())
         // Keep the native window controls available without covering the in-content bar.
         .windowToolbarFullScreenVisibility(.onHover)
         .ignoresSafeArea(.container, edges: .top)
@@ -76,14 +75,37 @@ private struct FolioWindows: Scene {
   }
 }
 
-private struct WindowAppearance: NSViewRepresentable {
-  func makeNSView(context: Context) -> NSView { Host() }
+struct WindowAppearance: NSViewRepresentable {
+  @Binding var fullScreen: Bool
+
+  func makeNSView(context: Context) -> NSView {
+    let host = Host()
+    host.fullScreen = $fullScreen
+    return host
+  }
   func updateNSView(_ view: NSView, context: Context) {}
   final class Host: NSView {
+    var fullScreen: Binding<Bool>?
+
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
-      window?.titlebarAppearsTransparent = true
-      window?.titlebarSeparatorStyle = .none
+      let center = NotificationCenter.default
+      center.removeObserver(self)
+      guard let window else { return }
+      window.titlebarAppearsTransparent = true
+      window.titlebarSeparatorStyle = .none
+      for event in [
+        NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification,
+      ] {
+        center.addObserver(self, selector: #selector(syncFullScreen), name: event, object: window)
+      }
+      // A restored window may already be full screen when SwiftUI attaches the view.
+      Task { @MainActor [weak self] in self?.syncFullScreen() }
+    }
+
+    @objc private func syncFullScreen(_ notification: Notification? = nil) {
+      guard let window else { return }
+      fullScreen?.wrappedValue = window.styleMask.contains(.fullScreen)
     }
   }
 }

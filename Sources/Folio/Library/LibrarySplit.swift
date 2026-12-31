@@ -11,6 +11,7 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
   @Binding var hidden: Bool
   @Binding var width: CGFloat
   let active: Bool
+  let fullScreen: Bool
   @ViewBuilder let sidebar: Sidebar
   @ViewBuilder let detail: Detail
 
@@ -61,7 +62,7 @@ struct LibrarySplit<Sidebar: View, Detail: View>: View {
     .background(Color(nsColor: .textBackgroundColor))
     .overlay(alignment: .topLeading) {
       SidebarToggle(hidden: $hidden)
-        .padding(.leading, ControlMetrics.windowInset)
+        .padding(.leading, fullScreen ? StudyCover.inset : ControlMetrics.windowInset)
         .frame(height: ControlMetrics.barHeight)
     }
     .focusedSceneValue(\.librarySidebarHidden, active ? $hidden : nil)
