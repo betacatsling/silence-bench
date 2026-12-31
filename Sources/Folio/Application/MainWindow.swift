@@ -5,6 +5,7 @@ struct MainWindow: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   @LocalState private var searching = false
   @LocalState private var showsDetail = true
+  @LocalState private var fullScreen = false
   @LocalState private var sidebarHidden = false
   @LocalState private var sidebarWidth: CGFloat = 222
   @LocalState private var coveredRun: UUID?
@@ -19,7 +20,9 @@ struct MainWindow: View {
     ZStack {
       // Keep the split in place. Reader releases the covered documents once
       // the incoming paper has finished using their last rendered frames.
-      LibrarySplit(hidden: $sidebarHidden, width: $sidebarWidth, active: !studying) {
+      LibrarySplit(
+        hidden: $sidebarHidden, width: $sidebarWidth, active: !studying, fullScreen: fullScreen
+      ) {
         LibrarySidebar(disclosure: $disclosure, searching: searching)
       } detail: {
         Reader(
@@ -70,6 +73,7 @@ struct MainWindow: View {
         store.tick()
       } catch { /* A different due date replaced this task. */  }
     }
+    .background(WindowAppearance(fullScreen: $fullScreen))
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
     {
       _ in store.tick()
